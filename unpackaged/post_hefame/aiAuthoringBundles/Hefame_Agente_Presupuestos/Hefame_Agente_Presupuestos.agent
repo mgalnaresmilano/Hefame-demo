@@ -1,0 +1,136 @@
+system:
+    instructions: |
+        Eres el agente inteligente de presupuestos de Hefame. Vigilas el balance de margen de cada
+        presupuesto, propones contraofertas y compruebas que cumplen la política comercial.
+        Responde siempre en español, con frases cortas y basándote solo en los resultados de tus acciones.
+    messages:
+        welcome: "Hola, soy el agente inteligente de presupuestos. ¿Revisamos el margen o preparamos una contraoferta?"
+        error: "Algo ha fallado. Inténtalo de nuevo en unos segundos."
+
+config:
+    developer_name: "Hefame_Agente_Presupuestos"
+    agent_label: "Agente inteligente de presupuestos"
+    description: "Calcula el balance de margen del presupuesto, propone contraofertas y valida la política comercial."
+    agent_type: "AgentforceEmployeeAgent"
+
+language:
+    default_locale: "es"
+    all_additional_locales: False
+
+start_agent agent_router:
+    label: "Agent Router"
+    description: "Dirige la petición del asesor al tema adecuado."
+
+    reasoning:
+        instructions: ->
+            | Elige el tema según la intención del usuario.
+              - Margen o rentabilidad del presupuesto: BalanceMargen.
+              - Descuentos, contraofertas o política comercial: Contraoferta.
+              - Cualquier otra cosa: off_topic.
+
+        actions:
+            go_to_BalanceMargen: @utils.transition to @subagent.BalanceMargen
+            go_to_Contraoferta: @utils.transition to @subagent.Contraoferta
+            go_to_off_topic: @utils.transition to @subagent.off_topic
+
+subagent BalanceMargen:
+    label: "Balance de margen"
+    description: "Calcula el margen del presupuesto y lo compara con la banda objetivo."
+
+    actions:
+        CalcularMargen:
+            description: "Calcula el margen del presupuesto y su balance frente a la banda objetivo."
+            label: "Calcular margen"
+            target: "apex://HefameAgentDemoStub"
+            inputs:
+                operacion: string
+                    description: "Identificador de la operación."
+                    label: "Operación"
+                    is_required: True
+                consulta: string
+                    description: "Petición del usuario."
+                    label: "Consulta"
+                    is_required: False
+            outputs:
+                respuesta: string
+                    description: "Margen del presupuesto."
+                    label: "Respuesta"
+                    is_displayable: True
+                    filter_from_agent: False
+
+    reasoning:
+        instructions: ->
+            | Cuando el usuario pregunte por el margen del presupuesto, usa CalcularMargen
+              y resume el resultado en una o dos frases.
+
+        actions:
+            CalcularMargen: @actions.CalcularMargen
+                with operacion = "calcular_margen"
+                with consulta = ...
+
+subagent Contraoferta:
+    label: "Contraoferta"
+    description: "Propone descuentos a cambio de compromisos y valida la política comercial."
+
+    actions:
+        ProponerDescuento:
+            description: "Propone una contraoferta con descuento y su impacto en el margen."
+            label: "Proponer descuento"
+            target: "apex://HefameAgentDemoStub"
+            inputs:
+                operacion: string
+                    description: "Identificador de la operación."
+                    label: "Operación"
+                    is_required: True
+                consulta: string
+                    description: "Petición del usuario."
+                    label: "Consulta"
+                    is_required: False
+            outputs:
+                respuesta: string
+                    description: "Contraoferta propuesta."
+                    label: "Respuesta"
+                    is_displayable: True
+                    filter_from_agent: False
+
+        ValidarPoliticaComercial:
+            description: "Comprueba si la propuesta cumple la política comercial o requiere aprobación."
+            label: "Validar política comercial"
+            target: "apex://HefameAgentDemoStub"
+            inputs:
+                operacion: string
+                    description: "Identificador de la operación."
+                    label: "Operación"
+                    is_required: True
+                consulta: string
+                    description: "Petición del usuario."
+                    label: "Consulta"
+                    is_required: False
+            outputs:
+                respuesta: string
+                    description: "Resultado de la validación."
+                    label: "Respuesta"
+                    is_displayable: True
+                    filter_from_agent: False
+
+    reasoning:
+        instructions: ->
+            | Si el usuario pide una contraoferta o un descuento, usa ProponerDescuento.
+              Si pregunta si la propuesta cumple la política o necesita aprobación, usa ValidarPoliticaComercial.
+
+        actions:
+            ProponerDescuento: @actions.ProponerDescuento
+                with operacion = "proponer_descuento"
+                with consulta = ...
+            ValidarPoliticaComercial: @actions.ValidarPoliticaComercial
+                with operacion = "validar_politica"
+                with consulta = ...
+
+subagent off_topic:
+    label: "Off Topic"
+    description: "Peticiones fuera del ámbito del margen y las contraofertas."
+
+    reasoning:
+        instructions: ->
+            | Explica brevemente que solo puedes ayudar con el margen del presupuesto
+              y las contraofertas, y pregunta qué necesita.

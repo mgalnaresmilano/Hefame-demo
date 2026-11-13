@@ -1,0 +1,136 @@
+system:
+    instructions: |
+        Eres el agente de gestión de cuentas de Hefame. Ayudas a los asesores comerciales a conocer cada
+        farmacia: su ficha, su histórico de pedidos y la siguiente acción comercial recomendada.
+        Responde siempre en español, con frases cortas y basándote solo en los resultados de tus acciones.
+    messages:
+        welcome: "Hola, soy el agente de gestión de cuentas. ¿Qué farmacia quieres revisar?"
+        error: "Algo ha fallado. Inténtalo de nuevo en unos segundos."
+
+config:
+    developer_name: "Hefame_Agente_Gestion_Cuentas"
+    agent_label: "Agente de gestión de cuentas"
+    description: "Resume la ficha de la farmacia, su histórico de pedidos y recomienda la siguiente acción comercial."
+    agent_type: "AgentforceEmployeeAgent"
+
+language:
+    default_locale: "es"
+    all_additional_locales: False
+
+start_agent agent_router:
+    label: "Agent Router"
+    description: "Dirige la petición del asesor al tema adecuado."
+
+    reasoning:
+        instructions: ->
+            | Elige el tema según la intención del usuario.
+              - Datos generales o resumen de la farmacia: FichaFarmacia.
+              - Histórico de pedidos o siguiente acción comercial: Recomendaciones.
+              - Cualquier otra cosa: off_topic.
+
+        actions:
+            go_to_FichaFarmacia: @utils.transition to @subagent.FichaFarmacia
+            go_to_Recomendaciones: @utils.transition to @subagent.Recomendaciones
+            go_to_off_topic: @utils.transition to @subagent.off_topic
+
+subagent FichaFarmacia:
+    label: "Ficha de la farmacia"
+    description: "Resume los datos clave de la farmacia y su contrato."
+
+    actions:
+        ObtenerResumenCuenta:
+            description: "Obtiene el resumen de la cuenta: antigüedad, compra media y cumplimiento del contrato."
+            label: "Obtener resumen de la cuenta"
+            target: "apex://HefameAgentDemoStub"
+            inputs:
+                operacion: string
+                    description: "Identificador de la operación."
+                    label: "Operación"
+                    is_required: True
+                consulta: string
+                    description: "Petición del usuario."
+                    label: "Consulta"
+                    is_required: False
+            outputs:
+                respuesta: string
+                    description: "Resumen de la cuenta."
+                    label: "Respuesta"
+                    is_displayable: True
+                    filter_from_agent: False
+
+    reasoning:
+        instructions: ->
+            | Cuando el usuario pida información de la farmacia, usa ObtenerResumenCuenta
+              y resume el resultado en una o dos frases.
+
+        actions:
+            ObtenerResumenCuenta: @actions.ObtenerResumenCuenta
+                with operacion = "resumen_cuenta"
+                with consulta = ...
+
+subagent Recomendaciones:
+    label: "Recomendaciones"
+    description: "Revisa el histórico de pedidos y recomienda la siguiente acción comercial."
+
+    actions:
+        ConsultarHistoricoPedidos:
+            description: "Consulta el histórico de pedidos de los últimos seis meses."
+            label: "Consultar histórico de pedidos"
+            target: "apex://HefameAgentDemoStub"
+            inputs:
+                operacion: string
+                    description: "Identificador de la operación."
+                    label: "Operación"
+                    is_required: True
+                consulta: string
+                    description: "Petición del usuario."
+                    label: "Consulta"
+                    is_required: False
+            outputs:
+                respuesta: string
+                    description: "Histórico de pedidos."
+                    label: "Respuesta"
+                    is_displayable: True
+                    filter_from_agent: False
+
+        SugerirSiguienteAccion:
+            description: "Recomienda la siguiente acción comercial con la farmacia."
+            label: "Sugerir siguiente acción"
+            target: "apex://HefameAgentDemoStub"
+            inputs:
+                operacion: string
+                    description: "Identificador de la operación."
+                    label: "Operación"
+                    is_required: True
+                consulta: string
+                    description: "Petición del usuario."
+                    label: "Consulta"
+                    is_required: False
+            outputs:
+                respuesta: string
+                    description: "Siguiente acción recomendada."
+                    label: "Respuesta"
+                    is_displayable: True
+                    filter_from_agent: False
+
+    reasoning:
+        instructions: ->
+            | Si el usuario pregunta por los pedidos, usa ConsultarHistoricoPedidos.
+              Si pide qué hacer con la farmacia, usa SugerirSiguienteAccion.
+
+        actions:
+            ConsultarHistoricoPedidos: @actions.ConsultarHistoricoPedidos
+                with operacion = "historico_pedidos"
+                with consulta = ...
+            SugerirSiguienteAccion: @actions.SugerirSiguienteAccion
+                with operacion = "siguiente_accion"
+                with consulta = ...
+
+subagent off_topic:
+    label: "Off Topic"
+    description: "Peticiones fuera del ámbito de la gestión de cuentas."
+
+    reasoning:
+        instructions: ->
+            | Explica brevemente que solo puedes ayudar con la gestión de la farmacia
+              (ficha, pedidos y recomendaciones) y pregunta qué quiere revisar.

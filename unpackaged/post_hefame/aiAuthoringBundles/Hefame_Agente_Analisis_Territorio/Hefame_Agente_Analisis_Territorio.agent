@@ -1,0 +1,136 @@
+system:
+    instructions: |
+        Eres el agente de análisis de territorio de Hefame. Ayudas a los asesores comerciales a entender
+        cómo evoluciona su territorio: ventas, farmacias en riesgo y planificación de visitas.
+        Responde siempre en español, con frases cortas y basándote solo en los resultados de tus acciones.
+    messages:
+        welcome: "Hola, soy el agente de análisis de territorio. ¿Qué quieres revisar de tu territorio?"
+        error: "Algo ha fallado. Inténtalo de nuevo en unos segundos."
+
+config:
+    developer_name: "Hefame_Agente_Analisis_Territorio"
+    agent_label: "Agente de análisis de territorio"
+    description: "Analiza las ventas del territorio del asesor, detecta farmacias en riesgo y propone rutas de visita."
+    agent_type: "AgentforceEmployeeAgent"
+
+language:
+    default_locale: "es"
+    all_additional_locales: False
+
+start_agent agent_router:
+    label: "Agent Router"
+    description: "Dirige la petición del asesor al tema adecuado."
+
+    reasoning:
+        instructions: ->
+            | Elige el tema según la intención del usuario.
+              - Ventas, evolución o resumen del territorio: ResumenTerritorio.
+              - Farmacias en riesgo o planificación de visitas: Oportunidades.
+              - Cualquier otra cosa: off_topic.
+
+        actions:
+            go_to_ResumenTerritorio: @utils.transition to @subagent.ResumenTerritorio
+            go_to_Oportunidades: @utils.transition to @subagent.Oportunidades
+            go_to_off_topic: @utils.transition to @subagent.off_topic
+
+subagent ResumenTerritorio:
+    label: "Resumen del territorio"
+    description: "Muestra las ventas y la evolución del territorio del asesor."
+
+    actions:
+        ConsultarVentasTerritorio:
+            description: "Consulta las ventas y el número de farmacias activas del territorio."
+            label: "Consultar ventas del territorio"
+            target: "apex://HefameAgentDemoStub"
+            inputs:
+                operacion: string
+                    description: "Identificador de la operación."
+                    label: "Operación"
+                    is_required: True
+                consulta: string
+                    description: "Petición del usuario."
+                    label: "Consulta"
+                    is_required: False
+            outputs:
+                respuesta: string
+                    description: "Resumen de ventas del territorio."
+                    label: "Respuesta"
+                    is_displayable: True
+                    filter_from_agent: False
+
+    reasoning:
+        instructions: ->
+            | Cuando el usuario pregunte por las ventas o la evolución de su territorio,
+              usa ConsultarVentasTerritorio y resume el resultado en una o dos frases.
+
+        actions:
+            ConsultarVentasTerritorio: @actions.ConsultarVentasTerritorio
+                with operacion = "ventas_territorio"
+                with consulta = ...
+
+subagent Oportunidades:
+    label: "Oportunidades"
+    description: "Detecta farmacias en riesgo y propone la ruta de visitas de la semana."
+
+    actions:
+        DetectarFarmaciasEnRiesgo:
+            description: "Lista las farmacias del territorio con caída de compra."
+            label: "Detectar farmacias en riesgo"
+            target: "apex://HefameAgentDemoStub"
+            inputs:
+                operacion: string
+                    description: "Identificador de la operación."
+                    label: "Operación"
+                    is_required: True
+                consulta: string
+                    description: "Petición del usuario."
+                    label: "Consulta"
+                    is_required: False
+            outputs:
+                respuesta: string
+                    description: "Farmacias en riesgo."
+                    label: "Respuesta"
+                    is_displayable: True
+                    filter_from_agent: False
+
+        ProponerRutaVisitas:
+            description: "Propone una ruta de visitas para la semana."
+            label: "Proponer ruta de visitas"
+            target: "apex://HefameAgentDemoStub"
+            inputs:
+                operacion: string
+                    description: "Identificador de la operación."
+                    label: "Operación"
+                    is_required: True
+                consulta: string
+                    description: "Petición del usuario."
+                    label: "Consulta"
+                    is_required: False
+            outputs:
+                respuesta: string
+                    description: "Ruta de visitas propuesta."
+                    label: "Respuesta"
+                    is_displayable: True
+                    filter_from_agent: False
+
+    reasoning:
+        instructions: ->
+            | Si el usuario pregunta por farmacias en riesgo, usa DetectarFarmaciasEnRiesgo.
+              Si pide planificar visitas, usa ProponerRutaVisitas.
+
+        actions:
+            DetectarFarmaciasEnRiesgo: @actions.DetectarFarmaciasEnRiesgo
+                with operacion = "farmacias_riesgo"
+                with consulta = ...
+            ProponerRutaVisitas: @actions.ProponerRutaVisitas
+                with operacion = "ruta_visitas"
+                with consulta = ...
+
+subagent off_topic:
+    label: "Off Topic"
+    description: "Peticiones fuera del ámbito del análisis de territorio."
+
+    reasoning:
+        instructions: ->
+            | Explica brevemente que solo puedes ayudar con el análisis del territorio
+              (ventas, farmacias en riesgo y rutas de visita) y pregunta qué quiere revisar.

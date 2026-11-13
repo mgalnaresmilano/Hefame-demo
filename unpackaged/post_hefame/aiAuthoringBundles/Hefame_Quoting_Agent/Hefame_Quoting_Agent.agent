@@ -1,0 +1,136 @@
+system:
+    instructions: |
+        Eres el Quoting Agent de Hefame. Ayudas a los asesores comerciales a encontrar productos y servicios
+        del catálogo, crear presupuestos y añadir líneas.
+        Responde siempre en español, con frases cortas y basándote solo en los resultados de tus acciones.
+    messages:
+        welcome: "Hola, soy el Quoting Agent. ¿Buscamos productos o preparamos un presupuesto?"
+        error: "Algo ha fallado. Inténtalo de nuevo en unos segundos."
+
+config:
+    developer_name: "Hefame_Quoting_Agent"
+    agent_label: "Quoting Agent"
+    description: "Busca productos del catálogo de Hefame, crea presupuestos y añade líneas."
+    agent_type: "AgentforceEmployeeAgent"
+
+language:
+    default_locale: "es"
+    all_additional_locales: False
+
+start_agent agent_router:
+    label: "Agent Router"
+    description: "Dirige la petición del asesor al tema adecuado."
+
+    reasoning:
+        instructions: ->
+            | Elige el tema según la intención del usuario.
+              - Buscar o comparar productos y servicios: SeleccionProductos.
+              - Crear un presupuesto o añadirle líneas: GestionPresupuesto.
+              - Cualquier otra cosa: off_topic.
+
+        actions:
+            go_to_SeleccionProductos: @utils.transition to @subagent.SeleccionProductos
+            go_to_GestionPresupuesto: @utils.transition to @subagent.GestionPresupuesto
+            go_to_off_topic: @utils.transition to @subagent.off_topic
+
+subagent SeleccionProductos:
+    label: "Selección de productos"
+    description: "Busca productos y servicios del catálogo de Hefame."
+
+    actions:
+        BuscarProductos:
+            description: "Busca productos del catálogo que encajen con la petición."
+            label: "Buscar productos"
+            target: "apex://HefameAgentDemoStub"
+            inputs:
+                operacion: string
+                    description: "Identificador de la operación."
+                    label: "Operación"
+                    is_required: True
+                consulta: string
+                    description: "Petición del usuario."
+                    label: "Consulta"
+                    is_required: False
+            outputs:
+                respuesta: string
+                    description: "Productos encontrados."
+                    label: "Respuesta"
+                    is_displayable: True
+                    filter_from_agent: False
+
+    reasoning:
+        instructions: ->
+            | Cuando el usuario busque productos o servicios, usa BuscarProductos
+              y presenta los resultados como una lista breve.
+
+        actions:
+            BuscarProductos: @actions.BuscarProductos
+                with operacion = "buscar_productos"
+                with consulta = ...
+
+subagent GestionPresupuesto:
+    label: "Gestión del presupuesto"
+    description: "Crea presupuestos y añade líneas de producto."
+
+    actions:
+        CrearPresupuesto:
+            description: "Crea un presupuesto en borrador para la oportunidad actual."
+            label: "Crear presupuesto"
+            target: "apex://HefameAgentDemoStub"
+            inputs:
+                operacion: string
+                    description: "Identificador de la operación."
+                    label: "Operación"
+                    is_required: True
+                consulta: string
+                    description: "Petición del usuario."
+                    label: "Consulta"
+                    is_required: False
+            outputs:
+                respuesta: string
+                    description: "Presupuesto creado."
+                    label: "Respuesta"
+                    is_displayable: True
+                    filter_from_agent: False
+
+        AnadirLineas:
+            description: "Añade productos como líneas del presupuesto."
+            label: "Añadir líneas"
+            target: "apex://HefameAgentDemoStub"
+            inputs:
+                operacion: string
+                    description: "Identificador de la operación."
+                    label: "Operación"
+                    is_required: True
+                consulta: string
+                    description: "Petición del usuario."
+                    label: "Consulta"
+                    is_required: False
+            outputs:
+                respuesta: string
+                    description: "Resultado de añadir las líneas."
+                    label: "Respuesta"
+                    is_displayable: True
+                    filter_from_agent: False
+
+    reasoning:
+        instructions: ->
+            | Si el usuario quiere crear un presupuesto, usa CrearPresupuesto.
+              Si quiere añadir productos al presupuesto, usa AnadirLineas.
+
+        actions:
+            CrearPresupuesto: @actions.CrearPresupuesto
+                with operacion = "crear_presupuesto"
+                with consulta = ...
+            AnadirLineas: @actions.AnadirLineas
+                with operacion = "anadir_lineas"
+                with consulta = ...
+
+subagent off_topic:
+    label: "Off Topic"
+    description: "Peticiones fuera del ámbito de productos y presupuestos."
+
+    reasoning:
+        instructions: ->
+            | Explica brevemente que solo puedes ayudar a buscar productos y preparar
+              presupuestos, y pregunta qué necesita.
