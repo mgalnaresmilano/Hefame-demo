@@ -1,0 +1,23 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Acme Outfitters</title>
+<style>
+ body{font-family:-apple-system,Helvetica,Arial,sans-serif;margin:0;color:#0f172a}
+ header{display:flex;justify-content:space-between;align-items:center;padding:22px 48px;border-bottom:1px solid #e2e8f0}
+ header b{font-size:26px;color:#0b5cd5} header span{color:#475569}
+ main{display:grid;grid-template-columns:1fr 1fr;gap:48px;padding:48px}
+ .photo{height:420px;border-radius:24px;background:linear-gradient(135deg,#dbeafe,#e0f2fe 60%,#fef3c7)}
+ h1{font-size:40px;margin:0 0 12px} .price{font-size:30px;color:#0b5cd5;font-weight:700;margin:12px 0 24px}
+ .sizes{display:flex;gap:10px;margin:18px 0} .sizes label{border:1px solid #cbd5e1;border-radius:10px;padding:10px 18px;cursor:pointer}
+ .sizes input{position:absolute;width:1px;height:1px;opacity:0} .sizes input:checked+span{font-weight:700;color:#0b5cd5}
+ button{background:#0b5cd5;color:#fff;border:0;border-radius:12px;padding:16px 28px;font-size:18px;cursor:pointer}
+ input[type=text]{font-size:18px;padding:12px;border:1px solid #cbd5e1;border-radius:10px;width:320px}
+ #done{margin-top:20px;font-size:20px;color:#047857;display:none}
+</style></head><body>
+<header><b>Acme Outfitters</b><span>Signed in as jane.doe@example.com</span></header>
+<main><div class="photo"></div><div>
+ <h1>Trail Jacket</h1><p>Waterproof, breathable, made for long days outside.</p>
+ <div class="price">€129.00</div>
+ <div class="sizes"><label><input type="radio" name="s" value="S"><span>S</span></label><label><input type="radio" name="s" value="M"><span>M</span></label><label><input type="radio" name="s" value="L"><span>L</span></label></div>
+ <p><input type="text" id="note" placeholder="Gift note"></p>
+ <button id="add" onclick="document.getElementById('done').style.display='block'">Add to basket</button>
+ <div id="done">Added to your basket ✓</div>
+</div></main></body></html>

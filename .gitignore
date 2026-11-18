@@ -60,6 +60,7 @@ jest.config.js
 **/.eslintrc.json
 sfdmu/logs
 package-lock.json
+!.cursor/skills/demo-video/engine/toolchain/package-lock.json
 
 #sfdmu
 datasets/**/source/**

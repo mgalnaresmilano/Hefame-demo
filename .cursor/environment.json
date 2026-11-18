@@ -1,0 +1,3 @@
+{
+  "install": "bash .cursor/cloud/demo-video-install.sh"
+}

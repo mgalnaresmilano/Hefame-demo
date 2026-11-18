@@ -181,6 +181,11 @@ foundations:
       modes: [regenerate, refresh]
       first_release: "262"
 
+    - id: demo-video
+      path: .cursor/skills/demo-video/SKILL.md
+      purpose: "Narrated demo videos recorded from the real org with Playwright, neural voice and ffmpeg; local or Cursor Cloud"
+      consumed_by_pmos: []
+
     - id: cci-orchestration
       path: .cursor/skills/cci-orchestration/SKILL.md
       purpose: "CumulusCI tasks/flows/feature-flag patterns"

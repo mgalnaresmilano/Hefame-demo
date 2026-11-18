@@ -329,6 +329,7 @@ that topic.
 | Process Codex/Copilot PR reviews or run the pre-merge audit (completeness sweeps) | `.cursor/skills/audit-review/SKILL.md` |
 | Author/update enablement exercises per release | `.cursor/skills/release-enablement/SKILL.md` |
 | Generate the QuantumBit demo-script canvas (per-release SE/partner artifact) | `.cursor/skills/qb-demo-script/SKILL.md` |
+| Record narrated demo videos of the org (local or Cloud) | `.cursor/skills/demo-video/SKILL.md` |
 | Ground product claims against Salesforce Help (Trailhead, internal docs, SME review) | `.cursor/skills/revenue-cloud-docs/SKILL.md` |
 | Author/debug OmniDataTransform (ODT) data mappers | `.cursor/skills/odt-authoring/SKILL.md` |
 | Create/modify .docx document templates + DocumentTemplate lifecycle | `.cursor/skills/document-generation/SKILL.md` |
@@ -336,8 +337,7 @@ that topic.
 
 Every top-level skill has a **Quick Rules** section, and most have **DO NOT**;
 new and migrated skills should also include **Entry Conditions**, **Examples**,
-and **Validation Checks** sections. Existing skills are being migrated to this
-structure incrementally, so not all of them carry the full set yet. Read
+and **Validation Checks** sections. Read
 `.cursor/skills/skill-authoring/SKILL.md` before creating, splitting,
 registering, or testing skills.
 
