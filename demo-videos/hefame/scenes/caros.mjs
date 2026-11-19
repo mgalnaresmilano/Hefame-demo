@@ -1,15 +1,21 @@
 /**
- * Hefame · caso caros (ES). One advisor, one pharmacy, one competitor offer: from the advisor's home to the
- * proposal that ties the condition to its counterpart. Data: `node prepare.mjs reset` before a take;
- * «propuesta» creates a quote (spends data), so it runs after «caso» and before the closing cards.
- * Every figure said here is on screen in the org; the screen wins over the live-demo script.
+ * Hefame · caso caros (ES), the advisor's script: the territory agent (Agent Script) finds Farmacia Santa Mónica,
+ * the account assistant and the Quoting Agent build a quote that matches Cofares' 3 €/ud without losing margin, the
+ * quote agent guards the margin through an approval, and New Contract closes it with document and clauses.
+ * Data: `node prepare.mjs reset` before a take and after it. «quoting» creates a quote, «agente-presupuesto»
+ * approves it off camera (approval admin, by API) and «contrato» creates the contract.
+ * Every figure said here is on screen in the org; the screen wins over the script.
  */
-const APP = '/lightning/app/c__RLM_Revenue_Cloud';
+const APP = '/lightning/app/c__HEFAME';
+const HOME = '/lightning/page/home';
+const AGENTS = '/lightning/setup/EinsteinCopilot/home';
 const ACCOUNT = '/lightning/r/Account/001ak000044sEhuAAE/view';
-const OPPORTUNITY = '/lightning/r/Opportunity/006ak00000gsEvRAAU/view';
+const API = '/services/data/v66.0';
 
 export default ({ cards }) => {
     let origin;
+    let contractId;
+    let contractPdf;
     const open = async (ctx, path, ready) => {
         if (!origin) {
             origin = await ctx.signIn('hefame');
@@ -19,160 +25,502 @@ export default ({ cards }) => {
         await ready();
     };
     const settle = (page) => page.waitForTimeout(2500);
+    const shown = (loc) => loc.filter({ visible: true }).first();
+    const until = async (page, check, ms = 120000) => {
+        const end = Date.now() + ms;
+        while (Date.now() < end) {
+            const value = await check().catch(() => false);
+            if (value) return value;
+            await page.waitForTimeout(1000);
+        }
+        throw new Error('timed out waiting for the org');
+    };
+    // Generation is asynchronous: the contract page shows "Processing generate request" until the PDF exists.
+    const findContractPdf = async (ctx) => {
+        const api = await ctx.api();
+        const soql = `SELECT ContentDocumentId FROM ContractDocVerContentDoc WHERE ContractDocumentVersion.ContractId = '${contractId}' AND ContentDocument.FileType = 'PDF' LIMIT 1`;
+        const [doc] = (await api.call(`${API}/query?q=${encodeURIComponent(soql)}`)).records;
+        return doc?.ContentDocumentId;
+    };
+    // The console app reopens the tabs of earlier sessions: the take starts from a clean workspace. The tab bar is
+    // aria-hidden, so its close buttons are found by title.
+    const closeTabs = async (page) => {
+        const close = page.locator('button[title^="Close "][title*=" | "]').filter({ visible: true });
+        for (let i = 0; i < 25 && !(await close.count()); i++) await page.waitForTimeout(1000);
+        for (let i = 0; i < 15 && (await close.count()); i++) {
+            await close.first().click({ timeout: 5000 }).catch(() => {});
+            await page.waitForTimeout(1000);
+        }
+    };
+    // Salesforce writes «3,00 €» and «8 %» with a no-break space: on-screen text with figures goes through T().
+    const T = (text) => new RegExp(text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&').replace(/ /g, '[\\s\\u00a0\\u202f]'));
+    const scrollInside = async (r, loc, dy, steps = 4) => {
+        const box = await loc.boundingBox();
+        await r.page.mouse.move(box.x + box.width / 2, box.y + Math.min(box.height / 2, 300));
+        for (let i = 0; i < steps; i++) {
+            await r.page.mouse.wheel(0, dy / steps);
+            await r.page.waitForTimeout(450);
+        }
+    };
+    const quoteAgent = (page) => shown(page.locator('c-hefame-agente-presupuesto'));
+    const agentSays = (page, re) => async () => re.test(await quoteAgent(page).innerText());
+    const gridCell = async (page, product, column) => {
+        const row = await shown(page.locator('[role=row][row-id]').filter({ hasText: product })).getAttribute('row-id');
+        const col = await shown(page.locator('[role=columnheader][col-id]').filter({ hasText: column })).getAttribute('col-id');
+        return page.locator(`[id="ag-owned-cell-${row}-${col}"]`);
+    };
+    const gridScroll = (page, { left, top }) => page.evaluate(({ left, top }) => {
+        const all = (root, sel, acc = []) => {
+            root.querySelectorAll(sel).forEach((e) => acc.push(e));
+            root.querySelectorAll('*').forEach((e) => e.shadowRoot && all(e.shadowRoot, sel, acc));
+            return acc;
+        };
+        const seen = (e) => e.getClientRects().length > 0;
+        if (left !== undefined) all(document, '.ag-body-horizontal-scroll-viewport').filter(seen).forEach((v) => v.scrollTo({ left, behavior: 'smooth' }));
+        if (top !== undefined) all(document, '.ag-body-viewport').filter(seen).forEach((v) => v.scrollTo({ top: top < 0 ? v.scrollHeight : top, behavior: 'smooth' }));
+    }, { left, top });
 
     return [
         {
             id: 'cover', system: 'card',
             before: (r, ctx) => ctx.show(cards.cover({
-                eyebrow: 'Hefame · Salesforce Revenue Cloud',
-                title: 'Igualar la oferta,',
-                highlight: 'sin regalar margen',
-                subtitle: 'El caso caros de la Farmacia Santa Mónica',
-                chips: ['Farmacia 360', 'Caso calculado', 'Propuesta en un clic'],
+                eyebrow: 'Hefame · Agentforce + Revenue Cloud',
+                title: 'Igualar la oferta de la competencia,',
+                highlight: 'sin perder margen',
+                subtitle: 'Del territorio al contrato, con agentes creados en Agent Script',
+                chips: ['Agent Script', 'Revenue Cloud', 'Contratos'],
             })),
             phrases: [
-                { say: 'Cofares ofrece a la Farmacia Santa Mónica tres euros por unidad en especialidad cara.' },
-                { say: 'Hefame quiere igualar la oferta. Pero sin regalar margen.' },
+                { say: 'Cofares ataca a una farmacia de Hefame con tres euros de descuento por unidad en especialidad cara.' },
+                { say: 'Vamos a ver cómo el asesor iguala la oferta sin perder margen: del territorio al contrato, con agentes de Agentforce.' },
             ],
         },
         {
-            id: 'hoy', system: 'card',
+            id: 'home', system: 'agent',
+            before: (r, ctx) => open(ctx, HOME, async () => {
+                await closeTabs(r.page);
+                await ctx.go(origin + HOME, { wait: 1500 });
+                await shown(r.page.getByRole('button', { name: /Analizar mi territorio/ })).waitFor({ timeout: 90000 });
+                await settle(r.page);
+            }),
+            phrases: [
+                { say: 'El asesor empieza el día en la app de Hefame, en su cuadro de mando comercial.',
+                  do: (r) => r.point(shown(r.page.getByText('Cuadro de mando comercial', { exact: false }))) },
+                { say: 'Arriba, en su propia home, el agente de análisis del territorio.',
+                  do: (r) => r.point(shown(r.page.getByText('Análisis del territorio', { exact: true }))) },
+                { say: 'Por detrás no es un componente cualquiera: es un agente de Agentforce creado con Agent Script. Vamos a verlo.' },
+            ],
+        },
+        {
+            id: 'agent-script', system: 'agent',
+            before: (r, ctx) => open(ctx, AGENTS, async () => {
+                await shown(r.page.getByRole('link', { name: 'Agente de análisis de territorio' })).waitFor({ timeout: 90000 });
+                await settle(r.page);
+            }),
+            phrases: [
+                { say: 'Estos son los agentes de Hefame, creados con Agent Script: análisis del territorio, gestión de cuentas, presupuestos y el Quoting Agent.',
+                  do: async (r) => {
+                      for (const name of ['Agente de análisis de territorio', 'Agente de gestión de cuentas', 'Agente inteligente de presupuestos', 'Quoting Agent']) {
+                          await r.point(shown(r.page.getByRole('link', { name, exact: true })), 1100);
+                      }
+                  } },
+                { say: 'Abrimos el de análisis del territorio en Agentforce Builder.',
+                  do: async (r) => {
+                      const link = shown(r.page.getByRole('link', { name: 'Agente de análisis de territorio', exact: true }));
+                      const [popup] = await Promise.all([r.page.context().waitForEvent('page', { timeout: 6000 }).catch(() => null), r.click(link)]);
+                      await r.offCamera(async () => {
+                          if (popup) {
+                              await popup.waitForURL(/AgentAuthoring/, { timeout: 60000 });
+                              const url = popup.url();
+                              await popup.close();
+                              await r.page.goto(url, { timeout: 120000 });
+                          }
+                          await r.page.getByRole('button', { name: 'Script', exact: true }).waitFor({ timeout: 120000 });
+                          await r.page.getByRole('button', { name: 'Hide Agent Optimizer' }).click().catch(() => {});
+                          await r.page.waitForTimeout(4000);
+                      });
+                  } },
+                { say: 'Su estructura: un router que dirige cada petición del asesor al subagente adecuado. Resumen del territorio, oportunidades o fuera de tema.',
+                  do: async (r) => {
+                      await r.point(shown(r.page.getByText('Agent Router')).last(), 1600);
+                      await r.point(shown(r.page.getByRole('button', { name: 'Expand Oportunidades' })), 1400);
+                  } },
+                { say: 'Y este es su Agent Script: instrucciones, idioma, el router y sus transiciones, en un único fichero con versiones.',
+                  do: async (r) => {
+                      await r.click(r.page.getByRole('button', { name: 'Script', exact: true }));
+                      await r.page.waitForTimeout(2500);
+                      await scrollInside(r, r.page.locator('.monaco-editor, [role=code], textarea').first().or(r.page.getByText('start_agent agent_router')).first(), 260, 4);
+                  } },
+                { say: 'Con un componente LWC y la API de Agentforce, este mismo agente se embebe, con la marca de Hefame, directamente en la home del asesor.' },
+            ],
+        },
+        {
+            id: 'territorio', system: 'agent',
+            before: (r, ctx) => open(ctx, HOME, async () => {
+                await shown(r.page.getByRole('button', { name: /Analizar mi territorio/ })).waitFor({ timeout: 90000 });
+                await settle(r.page);
+            }),
+            phrases: [
+                { say: 'De vuelta en la home, el asesor filtra su cartera: solo las farmacias A más.',
+                  do: async (r) => {
+                      await r.click(shown(r.page.getByRole('combobox', { name: 'Clasificación ABC' })));
+                      await r.click(shown(r.page.getByRole('option', { name: /^A\+$/ })));
+                  } },
+                { say: 'Y le pide al agente que analice su territorio, con ese filtro.',
+                  do: (r) => r.click(shown(r.page.getByRole('button', { name: /Analizar mi territorio/ }))) },
+                { say: 'Trabaja a la vista: lee las ventas, los compromisos y las ofertas de la competencia, y aplica la política comercial, paso a paso.',
+                  do: (r) => r.point(shown(r.page.getByRole('list', { name: 'Pasos del análisis' })), 3000) },
+                { say: 'Y deja su razonamiento, línea a línea.',
+                  do: (r) => r.point(shown(r.page.getByRole('log')), 2000) },
+                { say: 'Resultado: 57 farmacias A más analizadas, y seis acciones que concentran 14.275 euros de margen en juego.',
+                  do: async (r) => {
+                      await r.offCamera(() => shown(r.page.getByText(/He analizado 57 farmacias/)).waitFor({ timeout: 120000 }));
+                      await r.point(shown(r.page.getByText(/He analizado 57 farmacias/)));
+                  } },
+                { say: 'Prioridad uno, urgente: Cofares ofrece tres euros por unidad sobre el PVA en caros a la Farmacia Santa Mónica. 825 euros de margen en juego.',
+                  do: (r) => r.point(shown(r.page.getByText(T('Cofares ofrece 3,00 €/ud sobre el PVA')))) },
+                { say: 'La clave es no perder esta oportunidad. El asesor prepara la contraoferta.',
+                  do: (r) => r.click(shown(r.page.getByRole('button', { name: /Preparar contraoferta/ }))) },
+            ],
+        },
+        {
+            id: 'hefame', system: 'card',
             before: (r, ctx) => ctx.show(cards.benefits({
-                eyebrow: 'Hoy',
-                title: '«La dinámica más compleja para el asesor es de dónde rasco»',
+                eyebrow: 'Quién es Hefame',
+                title: 'La cooperativa de las farmacias',
                 items: [
-                    { title: 'Un email', text: 'El asesor pide al departamento que estudie la contraoferta.' },
-                    { title: 'Un S951 y una regla de tres', text: 'Alguien calcula a mano qué unidades computan y cuánto cuesta.' },
-                    { title: 'SAP, sin la contrapartida', text: 'La condición se graba sola: la farmacia acaba premiada dos veces.' },
+                    { title: 'Cooperativa desde 1950', text: 'Nacida en Murcia, propiedad de sus farmacéuticos socios.' },
+                    { title: 'Tercera distribuidora de España', text: '1.929 M€ de facturación en 2025 y 16 almacenes.' },
+                    { title: 'Interapothek, su marca propia', text: 'En el 80 % de las farmacias de la cooperativa.' },
                 ],
             })),
             phrases: [
-                { say: 'Hoy, igualar una oferta empieza con un email al departamento.' },
-                { say: 'Alguien saca el S951, hace la regla de tres y calcula cuánto cuesta.' },
-                { say: 'Y la condición se graba en SAP sin el compromiso que la justifica: la farmacia acaba premiada dos veces.' },
+                { say: 'Un momento de contexto. Hefame es una cooperativa farmacéutica nacida en Murcia en 1950, propiedad de sus farmacéuticos socios.' },
+                { say: 'Es la tercera distribuidora farmacéutica de España, con 1.929 millones de euros de facturación en 2025.' },
+                { say: 'Y tiene su propia marca de laboratorio, Interapothek, presente en el 80 % de las farmacias de la cooperativa.' },
             ],
         },
         {
-            id: 'home', system: 'rlm',
-            before: (r, ctx) => open(ctx, '/lightning/page/home', () =>
-                r.page.getByRole('heading', { name: /Asesor comercial/ }).waitFor({ timeout: 90000 }).then(() => settle(r.page))),
+            id: 'escenario', system: 'card',
+            before: (r, ctx) => ctx.show(cards.chapter({
+                n: '01',
+                title: 'No perder la oportunidad',
+                text: 'Igualar los 3 €/ud de Cofares con un presupuesto competitivo que proteja el margen.',
+                who: { name: 'Farmacia Santa Mónica', detail: 'A+ · A06 Alicante', initial: 'S' },
+                points: ['Ceder solo donde hay que competir', 'Recuperar con Interapothek, donde Hefame no compite con nadie'],
+            })),
             phrases: [
-                { say: 'En Revenue Cloud, el asesor empieza el día en su cuadro de mando: ciento cincuenta farmacias en una sola pantalla.',
-                  do: (r) => r.point(r.page.getByRole('heading', { name: /Asesor comercial/ })) },
-                { say: 'Venta y margen de la cartera, frente al objetivo.',
-                  do: (r) => r.point(r.page.getByText('26,89 M€').first()) },
-                { say: 'Y en rojo, la fuga de margen: condiciones premiadas dos veces, sin contrapartida.',
-                  do: (r) => r.point(r.page.getByText('143.843 €').first()) },
-                { say: 'Diecisiete contraofertas en curso que hoy esperan un email y un cálculo manual en SAP.',
-                  do: (r) => r.point(r.page.getByText(/email al dpto/i).first()) },
-                { say: 'Debajo, la evolución de la venta, el mix por sector y las farmacias por venta y margen.',
-                  do: (r) => r.tour(520, 3) },
+                { say: 'El escenario: no perder la Farmacia Santa Mónica frente a Cofares.' },
+                { say: 'Con un presupuesto competitivo que proteja el margen: lo que se cede en caros se neutraliza con los productos de laboratorio propios de Hefame.' },
             ],
         },
         {
-            id: 'farmacia-360', system: 'rlm',
-            before: (r, ctx) => open(ctx, ACCOUNT, () =>
-                r.page.getByRole('button', { name: 'Abrir oportunidad' }).waitFor({ timeout: 90000 }).then(() => settle(r.page))),
-            phrases: [
-                { say: 'La Farmacia Santa Mónica, en su vista 360: la identidad de SAP, su zona, su grupo de precios y su clasificación.',
-                  do: (r) => r.point(r.page.getByText(/Socio fiel/).first()) },
-                { say: 'Compra 2,08 millones al año, y cumple su compromiso de compras al 109,4 %.',
-                  do: (r) => r.point(r.page.getByText('109,4 %').first()) },
-                { say: 'En caros, 275 unidades computables de 351 compradas.',
-                  do: (r) => r.point(r.page.getByText(/351 caros comprados/).first()) },
-                { say: 'El sistema propone qué oportunidad crear, ordenadas por el margen en juego.',
-                  do: (r) => r.point(r.page.getByText('¿Qué oportunidad crear?').first()) },
-                { say: 'La primera, prioridad alta: igualar la oferta en caros, con 825 euros de margen en juego.',
-                  do: (r) => r.point(r.page.getByText(/825,00 € de margen en juego/).first()) },
-                { say: 'Y aquí está la palanca: la especialidad cara deja un 2,73 % de margen; la marca propia, un 32,32 %.',
-                  do: async (r) => { await r.point(r.page.getByText('2,73 %').first(), 1800); await r.point(r.page.getByText('32,32 %').first(), 1800); } },
-                { say: 'Al lado, todo lo que Hefame ya ha acordado con esta farmacia: el rappel de genéricos, sus tramos, el Club Lindor.',
-                  do: (r) => r.point(r.page.getByText('Compromisos y proyectos').first()) },
-                { say: 'El asesor abre la oportunidad del caso.',
-                  do: (r) => r.click(r.page.getByRole('button', { name: 'Abrir oportunidad' })) },
-            ],
-        },
-        {
-            id: 'caso', system: 'rlm',
-            before: (r, ctx) => open(ctx, OPPORTUNITY, async () => {
-                await r.page.getByRole('tab', { name: /caso de la contraoferta/i }).first().click().catch(() => {});
-                await r.page.getByText(/Elige la contrapartida/).first().waitFor({ timeout: 90000 });
+            id: 'cuenta', system: 'rlm',
+            before: (r, ctx) => open(ctx, ACCOUNT, async () => {
+                await shown(r.page.getByRole('tab', { name: /^KPIS 360$/i })).click({ timeout: 90000 });
+                await shown(r.page.getByRole('tab', { name: 'Activity', exact: true })).click({ timeout: 30000 }).catch(() => {});
+                await shown(r.page.getByRole('button', { name: 'Abrir oportunidad' })).waitFor({ timeout: 90000 });
                 await settle(r.page);
             }),
             phrases: [
-                { say: 'Esto es lo que hoy hace el departamento a mano. Aquí lo calcula el sistema, en cinco pasos, sobre las ventas reales de la farmacia.',
-                  do: (r) => r.point(r.page.getByText(/Igualación oferta competencia/).first()) },
-                { say: 'Uno: la oferta de Cofares, tres euros por unidad.',
-                  do: (r) => r.point(r.page.getByText(/La oferta de la competencia/i).first()) },
-                { say: 'Dos: de 351 caros, computan 275. Lo que va directo de laboratorio, los pedidos especiales con condición y el grupo de compra, no.',
-                  do: async (r) => { await r.point(r.page.getByText(/Unidades que computan/i).first(), 1800); await r.point(r.page.getByText(/Excluidas del cómputo/i).first(), 2200); } },
-                { say: 'Tres: igualar cuesta 825 euros de margen.',
-                  do: (r) => r.point(r.page.getByText(/Margen en juego/i).first()) },
-                { say: 'Cuatro: con un 32,32 % de margen en marca propia, recuperarlos exige 212,69 euros al mes de compra adicional.',
-                  do: (r) => r.point(r.page.getByText(/Contrapartida en marca propia/i).first()) },
-                { say: 'Y cinco: la propuesta. Como la farmacia ya tiene el rappel de genéricos, se suben sus tramos en lugar de pedirle un compromiso nuevo.',
-                  do: (r) => r.point(r.page.getByText(/Propuesta a la farmacia/i).first()) },
-                { say: 'Los tramos pasan de 400, 600 y 850 euros al mes a unos 613, 813 y 1.063.',
-                  do: (r) => r.point(r.page.getByText(/tramos propuestos/).first()) },
-                { say: 'Debajo, las contrapartidas posibles. Todas recuperan los 825 euros, pero no todas cuestan lo mismo.',
-                  do: (r) => r.point(r.page.getByText(/Elige la contrapartida/).first()) },
-                { say: 'La recomendada: ampliar el rappel de genéricos.',
-                  do: (r) => r.point(r.page.getByText('RECOMENDADA', { exact: false }).first()) },
-                { say: 'Un compromiso nuevo de marca propia lleva un aviso: se solapa con el proyecto vigente y premiaría dos veces la misma compra.',
-                  do: (r) => r.point(r.page.getByText(/Se solapa con el proyecto vigente/).first()) },
-                { say: 'Genéricos, caros adicionales o transfer piden mucho más volumen para el mismo margen.',
-                  do: (r) => r.point(r.page.getByText('Transfer compartido', { exact: true }).first()) },
-            ],
-        },
-        {
-            id: 'propuesta', system: 'rlm',
-            before: (r, ctx) => open(ctx, OPPORTUNITY, async () => {
-                await r.page.getByRole('tab', { name: /caso de la contraoferta/i }).first().click().catch(() => {});
-                await r.page.getByText(/Elige la contrapartida/).first().waitFor({ timeout: 90000 });
-                await r.page.getByText('RECOMENDADA', { exact: false }).first().scrollIntoViewIfNeeded();
-                await settle(r.page);
-            }),
-            phrases: [
-                { say: 'El asesor elige la contrapartida recomendada y crea la propuesta con un clic.',
+                { say: 'La ficha de la Farmacia Santa Mónica. Arriba, su maestro de SAP: código de farmacia, relación comercial, clasificación A más, zona y compra de los últimos 12 meses.',
                   do: async (r) => {
-                      await r.click(r.page.getByRole('button', { name: 'Crear propuesta' }).first());
+                      await r.point(shown(r.page.getByText('Código de farmacia', { exact: true })), 1400);
+                      await r.point(shown(r.page.getByText('Compra TAM (12 meses)', { exact: true })), 1400);
+                  } },
+                { say: 'A la derecha, toda su actividad: emails, llamadas, visitas y tareas con la titular.',
+                  do: (r) => r.point(shown(r.page.getByText(/Llamada de la titular/)), 2400) },
+                { say: 'En KPIs 360, la vista comercial: compra 2,08 millones al año, deja un 8 % de margen y cumple su compromiso al 109,4 %.',
+                  do: async (r) => {
+                      await r.point(shown(r.page.getByText(T('2,08 M€'))), 1500);
+                      await r.point(shown(r.page.getByText(T('109,4 %'))), 1500);
+                  } },
+                { say: 'Y un componente con un prompt que, cada vez que se carga la ficha, prioriza qué oportunidad crear.',
+                  do: (r) => r.point(shown(r.page.getByText('¿Qué oportunidad crear?'))) },
+                { say: 'La primera, prioridad alta: igualar la oferta en caros. 275 unidades computables y 825 euros de margen en juego.',
+                  do: (r) => r.point(shown(r.page.getByText(T('275 ud computables · 825,00 € de margen en juego')))) },
+            ],
+        },
+        {
+            id: 'asistente', system: 'agent',
+            phrases: [
+                { say: 'Antes de abrirla, el asistente de la cuenta, a la derecha.',
+                  do: (r) => r.click(shown(r.page.getByRole('tab', { name: 'Agentforce' }))) },
+                { say: 'Entra con todo el contexto de la farmacia.',
+                  do: async (r) => {
+                      await r.click(shown(r.page.getByText('Entrar en Agentforce')));
+                      await r.offCamera(() => shown(r.page.getByRole('list', { name: 'Fuentes que analiza el agente' })).waitFor({ timeout: 60000 }));
+                  } },
+                { say: 'El maestro de SAP, las ventas de 12 meses, el catálogo, los acuerdos, los emails, y la política y la estrategia comercial de Hefame.',
+                  do: (r) => r.point(shown(r.page.getByRole('list', { name: 'Fuentes que analiza el agente' })), 3000) },
+                { say: 'Ofrece las peticiones típicas de un comercial. Y también se puede conversar con él.',
+                  do: (r) => r.point(shown(r.page.getByRole('list', { name: 'Peticiones sugeridas' })), 2500) },
+                { say: 'Le pedimos maximizar ingresos.',
+                  do: (r) => r.click(shown(r.page.getByRole('button', { name: /^Maximizar ingresos/ }))) },
+                { say: 'Trabaja paso a paso: la ficha y el maestro SAP, las ventas, el catálogo y los precios, los acuerdos, los emails. Y aplica la política y la estrategia comercial.',
+                  do: (r) => r.point(shown(r.page.getByRole('list', { name: 'Pasos del análisis' })), 3500) },
+                { say: 'Y propone opciones justificadas, cada una con su botón para crear la oportunidad.',
+                  do: async (r) => {
+                      await r.offCamera(() => shown(r.page.getByRole('list', { name: 'Propuestas del agente' })).waitFor({ timeout: 120000 }));
+                      const first = shown(r.page.getByRole('list', { name: 'Propuestas del agente' })).getByRole('listitem').first();
+                      await r.point(first, 1800);
+                      await r.point(shown(first.getByRole('button', { name: /oportunidad/i })), 1500);
+                  } },
+                { say: 'Combina la lógica de Revenue Cloud, productos, precios y política comercial, con el contexto de la cuenta.',
+                  do: (r) => scrollInside(r, shown(r.page.getByRole('list', { name: 'Propuestas del agente' })), 600, 4) },
+            ],
+        },
+        {
+            id: 'oportunidad', system: 'rlm',
+            phrases: [
+                { say: 'Ahora, el camino principal: el asesor abre la oportunidad de igualación.',
+                  do: async (r) => {
+                      await r.click(shown(r.page.getByRole('button', { name: 'Abrir oportunidad' })));
+                      await r.offCamera(async () => {
+                          await shown(r.page.getByText('Quoting Agent', { exact: true })).waitFor({ timeout: 90000 });
+                          await r.page.waitForTimeout(3000);
+                      });
+                  } },
+                { say: 'Igualación oferta caros, en fase de propuesta. Con sus campos de Hefame: el competidor, el plazo de respuesta y el margen cedido, 825 euros al año.',
+                  do: async (r) => {
+                      await r.point(shown(r.page.getByText('Competidor', { exact: true })), 1300);
+                      await r.point(shown(r.page.getByText('Plazo de respuesta', { exact: true })), 1300);
+                      await r.point(shown(r.page.getByText('Margen cedido (€/año)', { exact: true })), 1300);
+                  } },
+                { say: 'Su actividad: la llamada de la titular, la reunión con el departamento de ventas, la visita para presentar la contraoferta.',
+                  do: (r) => r.point(shown(r.page.getByText(/Llamada de la titular/)), 2400) },
+                { say: 'Y en Related, los productos que ya tiene la oportunidad.',
+                  do: async (r) => {
+                      await r.click(shown(r.page.getByRole('tab', { name: 'Related' })));
+                      await r.page.waitForTimeout(1500);
+                      await r.point(shown(r.page.getByRole('heading', { name: /Products/ })), 1800);
+                  } },
+            ],
+        },
+        {
+            id: 'quoting', system: 'agent',
+            phrases: [
+                { say: 'A la derecha, el Quoting Agent.',
+                  do: async (r) => {
+                      await r.click(shown(r.page.getByText('Entrar en Agentforce')));
+                      await r.offCamera(() => shown(r.page.getByRole('list', { name: 'Fuentes que analiza el agente' })).waitFor({ timeout: 60000 }));
+                  } },
+                { say: 'Su contexto: la oportunidad, los emails, las actividades, el cálculo del S951 con las reglas de Revenue Cloud, los compromisos, la política comercial y el catálogo con sus precios.',
+                  do: (r) => r.point(shown(r.page.getByRole('list', { name: 'Fuentes que analiza el agente' })), 3500) },
+                { say: 'Le preguntamos: ¿cómo igualo sin perder margen?',
+                  do: (r) => r.click(shown(r.page.getByRole('button', { name: /Cómo igualo sin perder margen/ }))) },
+                { say: 'Lee la oportunidad, los emails y las actividades, calcula las unidades computables, revisa los compromisos vigentes y aplica la política comercial.',
+                  do: (r) => r.point(shown(r.page.getByRole('list', { name: 'Pasos del análisis' })), 3500) },
+                { say: 'Iguala solo en las 275 unidades computables: 825 euros al año. Y evalúa cuatro contrapartidas.',
+                  do: async (r) => {
+                      await r.offCamera(async () => {
+                          await shown(r.page.getByRole('list', { name: 'Opciones del quote' })).waitFor({ timeout: 120000 });
+                          await r.page.waitForTimeout(1500);
+                      });
+                      await r.point(shown(r.page.getByText(/Igualarla solo en las 275 unidades computables/)), 2500);
+                  } },
+                { say: 'La primera y mejor: ampliar el Rappel genéricos 2026. Sin doble premio, y con un balance de más 4,58 euros.',
+                  do: async (r) => {
+                      const first = shown(r.page.getByRole('list', { name: 'Opciones del quote' })).getByRole('listitem').first();
+                      await r.point(shown(first.getByText('Sin doble premio')), 1500);
+                      await r.point(shown(first.getByText(T('+4,58 €'))), 1500);
+                  } },
+                { say: 'Dice dónde perdemos para competir, los tres euros por unidad en los caros, y dónde ganamos: con las referencias Interapothek que ya compra la farmacia.',
+                  do: (r) => r.point(shown(r.page.getByRole('list', { name: 'Opciones del quote' }).getByText(/La farmacia ya cumple el/)), 3000) },
+                { say: 'Y descarta lo que la política comercial no permite, como premiar dos veces la misma compra.',
+                  do: (r) => r.point(shown(r.page.getByText(/Descartadas por la política comercial/i)), 2500) },
+                { say: 'Creamos el presupuesto con esta opción.',
+                  do: async (r) => {
+                      await r.click(shown(r.page.getByRole('button', { name: 'Crear el presupuesto con esta opción' })));
+                      await r.offCamera(async () => {
+                          await shown(r.page.getByRole('button', { name: 'Abrir presupuesto' })).waitFor({ timeout: 180000 });
+                          await r.page.waitForTimeout(2000);
+                      });
+                  } },
+                { say: 'Presupuesto creado. Lo que cede Hefame, 825 euros; lo que recupera, 829,58. Balance: más 4,58 euros.',
+                  do: (r) => r.point(shown(r.page.getByRole('definition').filter({ hasText: T('+4,58 €') })).or(shown(r.page.getByText(T('+4,58 €')))).first(), 2500) },
+            ],
+        },
+        {
+            id: 'presupuesto', system: 'rlm',
+            phrases: [
+                { say: 'El presupuesto ya aparece en Related de la oportunidad. Lo abrimos.',
+                  do: async (r) => {
+                      await r.point(shown(r.page.getByRole('heading', { name: /Quotes/ })), 1500);
+                      await r.click(shown(r.page.getByRole('button', { name: 'Abrir presupuesto' })));
                       await r.offCamera(async () => {
                           await r.page.waitForURL(/\/Quote\//, { timeout: 120000 });
-                          await r.page.getByRole('heading', { level: 1 }).first().waitFor({ timeout: 90000 });
+                          await quoteAgent(r.page).waitFor({ timeout: 90000 });
+                          await shown(r.page.getByRole('heading', { name: /Quote Line Items/ })).waitFor({ timeout: 90000 });
                           await r.page.waitForTimeout(6000);
                       });
                   } },
-                { say: 'El presupuesto nace con el bundle de la contraoferta: la condición de cada caro y su contrapartida en marca propia.',
-                  do: (r) => r.tour(480, 2) },
-                { say: 'La condición y su contrapartida viajan juntas, en el mismo presupuesto. Ya no se puede grabar una sin la otra.',
-                  do: (r) => r.tour(480, 2) },
+                { say: 'Al abrirlo, se refrescan los precios con el motor de pricing de Revenue Cloud.',
+                  do: async (r) => {
+                      const refresh = shown(r.page.getByRole('link', { name: 'Refresh', exact: true }));
+                      if (await refresh.isVisible().catch(() => false)) {
+                          await r.click(refresh);
+                          await r.offCamera(async () => {
+                              await shown(r.page.getByText(/prices were refreshed/)).waitFor({ timeout: 120000 }).catch(() => {});
+                              await r.page.waitForTimeout(3000);
+                          });
+                      }
+                  } },
+                { say: 'La consola del presupuesto: cada línea con su precio, su cantidad y su descuento.',
+                  do: (r) => r.point(shown(r.page.getByRole('heading', { name: /Quote Line Items/ })), 2000) },
+                { say: 'Los cinco caros llevan los tres euros de descuento: es lo que cedemos. Las líneas Interapothek lo compensan.',
+                  do: async (r) => {
+                      await gridScroll(r.page, { left: 330 });
+                      await r.page.waitForTimeout(2000);
+                      await r.point(await gridCell(r.page, 'Ustekinumab', 'Discount'), 1400);
+                      await r.point(await gridCell(r.page, 'Interapothek Gel', 'Quantity'), 1400);
+                  } },
+                { say: 'Abajo, el impacto neto en margen: más 4,58 euros al año. Neutralizado.',
+                  do: (r) => r.point(shown(r.page.getByText('Impacto neto en margen (€/año)', { exact: false })).last(), 2500) },
+                { say: 'Se han respetado los atributos del catálogo, las reglas de pricing y la política comercial de Hefame. Esa inteligencia la ha aplicado el agente.' },
             ],
         },
         {
-            id: 'recap', system: 'card',
-            before: (r, ctx) => ctx.show(cards.recap({
-                eyebrow: 'Lo que cambia',
-                title: 'Del email y la regla de tres, a una propuesta con reglas',
-                groups: [
-                    ['El asesor', ['Ve la fuga de margen de su cartera', 'Tiene el 360 de lo pactado con cada farmacia']],
-                    ['El caso', ['Unidades que computan, según las reglas de Hefame', 'Coste de igualar y contrapartida, calculados']],
-                    ['La propuesta', ['Condición y contrapartida en el mismo presupuesto', 'Sin premiar dos veces la misma compra']],
-                ],
-            })),
+            id: 'agente-presupuesto', system: 'agent',
             phrases: [
-                { say: 'El asesor ve dónde se escapa el margen y todo lo pactado con cada farmacia.' },
-                { say: 'El caso se calcula con las reglas de Hefame, no con una regla de tres.' },
-                { say: 'Y la propuesta ata la condición a su contrapartida, sin premiar dos veces la misma compra.' },
+                { say: 'Al lado de la consola, el agente del presupuesto vigila el margen mientras editamos.',
+                  do: (r) => r.point(shown(r.page.getByText('Agente del presupuesto', { exact: true })), 2000) },
+                { say: 'Subimos el descuento del Sacubitrilo a cinco euros.',
+                  do: async (r) => {
+                      await gridScroll(r.page, { left: 330, top: -1 });
+                      await r.page.waitForTimeout(1200);
+                      const cell = await gridCell(r.page, 'Sacubitrilo', 'Discount');
+                      await r.point(cell, 700);
+                      await cell.dblclick();
+                      const input = cell.locator('input').first();
+                      await input.waitFor({ timeout: 10000 });
+                      await input.selectText();
+                      await input.pressSequentially('5', { delay: 150 });
+                      await input.press('Enter');
+                      await r.page.waitForTimeout(600);
+                      await r.click(shown(r.page.getByRole('button', { name: 'Save', exact: true })));
+                      await r.offCamera(() => until(r.page, agentSays(r.page, /¿Lo envío a aprobación\?/)));
+                  } },
+                { say: 'El agente reacciona al momento: cinco euros superan los tres pactados, así que el presupuesto necesita la aprobación del Manager.',
+                  do: (r) => r.point(shown(quoteAgent(r.page).getByText(T('lleva 5,00 € de descuento por unidad'))), 3000) },
+                { say: 'Le decimos que sí.',
+                  do: async (r) => {
+                      await r.click(shown(r.page.getByRole('button', { name: 'Sí, envíalo a aprobación' })));
+                      await r.offCamera(() => until(r.page, agentSays(r.page, /Enviado\./)));
+                  } },
+                { say: 'Enviado a aprobación con Revenue Cloud, con su motivo.',
+                  do: async (r, ctx) => {
+                      await r.point(shown(quoteAgent(r.page).getByText(/^Enviado\./)), 1800);
+                      await r.offCamera(async () => {
+                          const quoteId = r.page.url().match(/Quote\/(\w{15,18})/)[1];
+                          const api = await ctx.api();
+                          const q = async (soql) => (await api.call(`${API}/query?q=${encodeURIComponent(soql)}`)).records;
+                          let items = [];
+                          await until(r.page, async () => (items = await q(`SELECT Id FROM ApprovalWorkItem WHERE RelatedRecordId = '${quoteId}' AND Status = 'Assigned'`)).length > 0, 60000);
+                          // The work item sits on the Manager queue: the approval admin decides it, as agreed for the take.
+                          for (const w of items) {
+                              await api.call(`${API}/actions/standard/overrideApprovalWorkItem`, { method: 'POST', body: { inputs: [{ approvalWorkItemId: w.Id, approvalDecision: 'Approve', comments: 'Aprobado por el Manager' }] } });
+                          }
+                          await until(r.page, async () => (await q(`SELECT RLM_Approval_Status__c FROM Quote WHERE Id = '${quoteId}'`))[0].RLM_Approval_Status__c === 'Approved', 90000);
+                          await until(r.page, async () => shown(quoteAgent(r.page).getByText('Aprobado', { exact: true })).isVisible(), 60000);
+                      });
+                  } },
+                { say: 'El Manager lo aprueba.',
+                  do: (r) => r.point(shown(quoteAgent(r.page).getByText('Aprobado', { exact: true })), 1800) },
+                { say: 'Pero el impacto neto en margen ha caído a menos 223,42 euros al año.',
+                  do: (r) => r.point(shown(r.page.getByText('Impacto neto en margen (€/año)', { exact: false })).last(), 2000) },
+                { say: 'La política comercial es clara: hay que subir unidades de productos de laboratorio con margen positivo, donde Hefame no compite con nadie. Se lo pedimos.',
+                  do: async (r) => {
+                      await r.click(shown(r.page.getByRole('button', { name: /Neutraliza el margen/ })));
+                      await r.offCamera(async () => {
+                          await until(r.page, agentSays(r.page, /¿La aplico en el presupuesto\?/));
+                          await r.page.waitForTimeout(1500);
+                      });
+                  } },
+                { say: 'Propone tres opciones. La óptima: Interapothek Vitamina C, más 150 unidades. La farmacia compra 690 euros más y el neto queda en más 0,08 euros.',
+                  do: async (r) => {
+                      const best = shown(quoteAgent(r.page).getByRole('listitem').filter({ hasText: 'ÓPTIMA' })).or(shown(quoteAgent(r.page).getByText(T('+150 ud')))).first();
+                      await r.point(best, 3500);
+                  } },
+                { say: 'Aplícala.',
+                  do: async (r) => {
+                      await r.click(shown(r.page.getByRole('button', { name: 'Sí, aplícala' })));
+                      await r.offCamera(async () => {
+                          await until(r.page, agentSays(r.page, /Hecho\./));
+                          await r.page.waitForTimeout(3000);
+                      });
+                  } },
+                { say: 'Hecho: de 90 a 240 unidades. El margen queda neutralizado, con un impacto neto de más 0,08 euros al año.',
+                  do: async (r) => {
+                      await r.point(shown(quoteAgent(r.page).getByText(/^Hecho\./)), 2200);
+                      await r.point(shown(r.page.getByText('Impacto neto en margen (€/año)', { exact: false })).last(), 1800);
+                  } },
+            ],
+        },
+        {
+            id: 'contrato', system: 'rlm',
+            phrases: [
+                { say: 'Último paso: New Contract.',
+                  do: async (r, ctx) => {
+                      await gridScroll(r.page, { left: 0, top: 0 });
+                      await r.scrollTo(0);
+                      await r.click(shown(r.page.getByRole('button', { name: 'Show more actions' })));
+                      await r.click(shown(r.page.getByRole('menuitem', { name: 'New Contract' })));
+                      await r.offCamera(async () => {
+                          await r.page.waitForURL(/\/Contract\//, { timeout: 180000 });
+                          contractId = r.page.url().match(/Contract\/(\w{15,18})/)[1];
+                          await shown(r.page.getByRole('heading', { name: 'Contract Document' })).waitFor({ timeout: 90000 });
+                          contractPdf = await until(r.page, () => findContractPdf(ctx), 240000);
+                          await r.page.reload({ timeout: 120000 });
+                          await shown(r.page.getByRole('heading', { name: 'Contract Document' })).waitFor({ timeout: 90000 });
+                          await r.page.waitForTimeout(2500);
+                      });
+                  } },
+                { say: 'Se crea el contrato con sus once productos y el documento del acuerdo, listo para revisar.',
+                  do: (r) => r.point(shown(r.page.getByRole('heading', { name: 'Contract Document' })), 2200) },
+                { say: 'Con los datos del presupuesto: la farmacia, el presupuesto de origen y doce meses de vigencia.',
+                  do: async (r) => {
+                      await r.point(shown(r.page.getByText('Source Quote', { exact: true })), 1500);
+                      await r.point(shown(r.page.getByText('Contract Term (months)', { exact: true })), 1500);
+                  } },
+                { say: 'Abrimos el documento del contrato.',
+                  do: async (r) => {
+                      await r.click(shown(r.page.getByRole('button', { name: 'View Contract Document' })));
+                      await r.offCamera(async () => {
+                          await shown(r.page.getByRole('button', { name: 'View Clauses' })).waitFor({ timeout: 90000 });
+                          await r.page.waitForTimeout(2500);
+                      });
+                  } },
+                { say: 'Generado con la plantilla del contrato comercial de Hefame, y con sus cláusulas asociadas.',
+                  do: async (r) => {
+                      await r.point(shown(r.page.getByRole('combobox', { name: 'Template' })).or(shown(r.page.getByText('Hefame_Contrato_Comercial'))).first(), 1600);
+                      await r.click(shown(r.page.getByRole('button', { name: 'View Clauses' })));
+                      await r.offCamera(async () => {
+                          await shown(r.page.getByRole('heading', { name: 'Associated Clauses' })).waitFor({ timeout: 90000 });
+                          await r.page.waitForTimeout(2500);
+                      });
+                  } },
+                { say: 'Diecisiete cláusulas inteligentes, de la biblioteca de cláusulas de Hefame: las partes, el objeto del acuerdo, los dispositivos de seguridad.',
+                  do: (r) => r.tour(420, 2) },
+                { say: 'Y el documento del acuerdo comercial de suministro, con la marca de Hefame y las cifras del presupuesto.',
+                  do: async (r, ctx) => {
+                      await r.offCamera(async () => {
+                          await r.page.goto(`${origin}/lightning/r/ContentDocument/${contractPdf}/view`, { timeout: 120000 });
+                          await r.page.waitForTimeout(12000);
+                      });
+                      await r.tour(700, 3);
+                  } },
+                { say: 'Listo para enviarlo a la farmacia a firma con DocuSign.' },
             ],
         },
         {
             id: 'closing', system: 'card',
             before: (r, ctx) => ctx.show(cards.closing({
-                title: '«Le llega algo que está ya preaprobado por vuestras reglas»',
-                subtitle: 'Hefame · Salesforce Revenue Cloud',
+                title: 'Igualar la oferta, sin perder margen',
+                subtitle: 'Hefame · Agentforce + Revenue Cloud',
             })),
             phrases: [
-                { say: 'Al departamento le llega algo que ya está preaprobado por las reglas de Hefame, dentro de Revenue Cloud.' },
+                { say: 'Del territorio al contrato: agentes que entienden el negocio de Hefame y protegen su margen en cada paso.' },
                 { say: 'Gracias.' },
             ],
         },

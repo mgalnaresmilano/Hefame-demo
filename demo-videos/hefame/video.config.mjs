@@ -9,6 +9,7 @@ export default {
     },
     systems: {
         rlm: { label: 'Hefame · Revenue Cloud', color: '#38bdf8' },
+        agent: { label: 'Agentforce · Agent Script', color: '#f5c400' },
         cfg: { label: 'Revenue Cloud · Configurador', color: '#a78bfa' },
         dro: { label: 'Revenue Cloud · Orquestación', color: '#34d399' },
         card: { label: 'Hefame', color: '#94a3b8' },
@@ -25,6 +26,16 @@ export default {
     pronunciation: {
         es: [
             [/Revenue Cloud/g, 'Révenyu Claud'],
+            [/Agent Script/g, 'Éyent Script'],
+            [/Agentforce Builder/g, 'Éyentfors Bílder'],
+            [/Quoting Agent/g, 'Cuóting Éyent'],
+            [/New Contract/g, 'Niú Cóntract'],
+            [/\bRelated\b/g, 'Riléited'],
+            [/\bManager\b/g, 'Mánayer'],
+            [/DocuSign/g, 'Dócusain'],
+            [/\bLWC\b/g, 'ele uve doble ce'],
+            [/\bKPIs 360\b/g, 'kapeís trescientos sesenta'],
+            [/Vitamina C\b/g, 'Vitamina ce'],
             [/\bbundle\b/g, 'bándel'],
             [/Interapothek/g, 'Ínter apótec'],
             [/\bS951\b/g, 'ese nueve cinco uno'],
@@ -41,7 +52,7 @@ export default {
     shareMaxMB: 95,
     videos: {
         'caros-es': {
-            title: 'Hefame - Igualar sin regalar margen (ES)', scenes: './scenes/caros.mjs', lang: 'es',
+            title: 'Hefame - Igualar la oferta sin perder margen (ES)', scenes: './scenes/caros.mjs', lang: 'es',
             locale: 'es-ES', voice: { name: 'es-ES-AlvaroNeural', rate: '+0%' }, output: 'hefame-caros-es',
         },
     },

@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { TOOLS } from './tools.mjs';
+import { ENGINE, TOOLS, safeName } from './tools.mjs';
 
 const W = 1920;
 const H = 1080;
@@ -32,19 +32,35 @@ export const ff = (args) => execFileSync(TOOLS.ffmpeg, ['-hide_banner', '-loglev
 // ------------------------------------------------------------------------------------------ voice
 
 /**
- * voice = { engine: 'edge' | 'say', name, rate, pronunciation: [[RegExp, replacement], …] }
- * edge: Microsoft neural voices through edge-tts (rate like '+0%' or '-7%'); say: macOS voices (words per minute).
+ * voice = { engine: 'edge' | 'say' | 'clone', name, rate, lang, pronunciation: [[RegExp, replacement], …] }
+ * edge: Microsoft neural voices through edge-tts (rate like '+0%' or '-7%'); say: macOS voices (words per minute);
+ * clone: a person's own voice, cloned locally (Chatterbox) from `<home>/voices/<name>.wav`, in `lang`
+ * (`exaggeration`, `cfg`, `temperature`, `seed` tune it).
  */
-export function voiceSettings({ engine = 'edge', name, rate, pronunciation = [] } = {}) {
+export function voiceSettings({ engine = 'edge', name, rate, lang = 'en', pronunciation = [], ...tuning } = {}) {
     const v = {
         engine,
         name: name || (engine === 'say' ? 'Samantha' : 'en-US-AndrewNeural'),
         rate: rate || (engine === 'say' ? '178' : '+0%'),
+        lang,
         pronunciation,
     };
+    let salt = '';
+    if (engine === 'clone') {
+        v.reference = voiceReference(v.name);
+        v.tuning = { seed: 7, ...tuning };
+        salt = `${lang}|${createHash('sha1').update(readFileSync(v.reference)).digest('hex')}|${JSON.stringify(v.tuning)}`;
+    }
     v.spoken = (t) => pronunciation.reduce((s, [re, r]) => s.replace(re, r), String(t).replace(/[«»“”]/g, ''));
-    v.id = (t) => createHash('sha1').update(`${v.engine}|${v.name}|${v.rate}|${v.spoken(t)}`).digest('hex').slice(0, 16);
+    v.id = (t) => createHash('sha1').update(`${v.engine}|${v.name}|${v.rate}|${salt}|${v.spoken(t)}`).digest('hex').slice(0, 16);
     return v;
+}
+
+/** The reference recording of a cloned voice: local only, prepared by prepare-voice.mjs. */
+export function voiceReference(name) {
+    const file = join(TOOLS.voices, `${safeName(name, 'voice name')}.wav`);
+    if (!existsSync(file)) throw new Error(`No recording for voice «${name}». Run: node <engine>/prepare-voice.mjs <recording> --name=${name}`);
+    return file;
 }
 
 const trimSilence = 'silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse';
@@ -61,6 +77,18 @@ export function prepareVoices(texts, cache, v) {
             execFileSync('say', ['-v', v.name, '-r', String(v.rate), '-o', aiff, v.spoken(t)]);
             ff(['-i', aiff, '-af', trimSilence, '-ac', '1', '-ar', String(RATE), '-c:a', 'pcm_s16le', join(cache, `${v.id(t)}.wav`)]);
             rmSync(aiff);
+        }
+        return;
+    }
+    if (v.engine === 'clone') {
+        if (!existsSync(TOOLS.clonePython)) throw new Error(`Voice clone not installed. Run: sh "${join(ENGINE, 'setup-clone.sh')}"`);
+        const jobs = missing.map((t) => ({ text: v.spoken(t), raw: join(cache, `${v.id(t)}.raw.wav`), wav: join(cache, `${v.id(t)}.wav`) }));
+        const json = join(cache, 'jobs.json');
+        writeFileSync(json, JSON.stringify(jobs.map((j) => ({ text: j.text, out: j.raw }))));
+        execFileSync(TOOLS.clonePython, [TOOLS.ttsClone, v.reference, v.lang, json, JSON.stringify(v.tuning)], { stdio: ['ignore', 'ignore', 'inherit'] });
+        for (const j of jobs) {
+            ff(['-i', j.raw, '-af', trimSilence, '-ac', '1', '-ar', String(RATE), '-c:a', 'pcm_s16le', j.wav]);
+            rmSync(j.raw);
         }
         return;
     }

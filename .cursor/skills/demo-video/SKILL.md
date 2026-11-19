@@ -114,6 +114,7 @@ folder with `video.config.mjs`, scene files and, locally only, `.local.json`; ru
 | `engine/redub.mjs`, `engine/voice-samples.mjs` | re-voice recorded phrases; sample voices and pronunciations |
 | `engine/save-session.mjs` | sign-ins that need a person (MFA, SSO), local machines only |
 | `engine/ensure.sh`, `engine/setup.sh`, `engine/toolchain/` | pinned installer (`--check`, `--install-only`, `--force`) |
+| `engine/setup-clone.sh`, `engine/prepare-voice.mjs`, `engine/tts_clone.py`, `engine/toolchain/clone-requirements.txt` | the presenter's own voice, local only: install, record or import the reference, synthesise ([voices](references/voices.md#the-presenters-own-voice-engine-clone)) |
 | `references/*.md` | [scene API](references/scene-api.md), [script writing](references/script-writing.md), [voices](references/voices.md), [production](references/production.md), [troubleshooting](references/troubleshooting.md), [cost](references/cost.md), [Cursor Cloud](references/cursor-cloud.md) |
 | `references/products/*.md` | product notes, linked under **Before anything** |
 | `templates/project/*.md` | the project template's `NOTES.md` and `WORDING.md`, copied with the template |

@@ -2,6 +2,7 @@
 /**
  * Voice samples to check pronunciations by ear before a long recording.
  *   node voice-samples.mjs --voice=es-ES-AlvaroNeural --lang=es "Bienvenidos a Salesforce B2C Commerce" "Otra frase"
+ *   node voice-samples.mjs --engine=clone --voice=<name> --lang=es "…"   (a cloned voice, see prepare-voice.mjs)
  * Leaves one mp3 per phrase in ./voice-samples (and prints what the voice was really given). Run from a project
  * folder, it applies that project's pronunciation rules first, as run.mjs does.
  */
@@ -9,7 +10,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { builtinPronunciation } from './pronunciation/index.mjs';
-import { ff, phraseAudio, voiceSettings } from './recorder.mjs';
+import { ff, phraseAudio, prepareVoices, voiceSettings } from './recorder.mjs';
 import { checkTools } from './tools.mjs';
 
 const opt = (n, d) => process.argv.find((a) => a.startsWith(`--${n}=`))?.split('=').slice(1).join('=') || d;
@@ -20,9 +21,10 @@ const lang = opt('lang', 'en');
 const configPath = join(process.cwd(), 'video.config.mjs');
 const config = existsSync(configPath) ? (await import(pathToFileURL(configPath).href)).default : {};
 const pronunciation = [...(config.pronunciation?.[lang] || []), ...builtinPronunciation(lang)];
-const v = voiceSettings({ name: opt('voice'), rate: opt('rate'), engine: opt('engine', 'edge'), pronunciation });
+const v = voiceSettings({ name: opt('voice'), rate: opt('rate'), engine: opt('engine', 'edge'), lang, pronunciation });
 const dir = join(process.cwd(), 'voice-samples');
 mkdirSync(dir, { recursive: true });
+prepareVoices(phrases, join(dir, '.cache'), v);
 phrases.forEach((p, i) => {
     const { wav, duration } = phraseAudio(p, join(dir, '.cache'), v);
     const mp3 = join(dir, `${String(i + 1).padStart(2, '0')}.mp3`);

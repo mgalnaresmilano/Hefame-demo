@@ -19,6 +19,9 @@ export const TOOLS = {
     ffmpeg: process.env.FFMPEG || join(HOME, 'node_modules/ffmpeg-static/ffmpeg'),
     python: process.env.DEMO_VIDEO_PYTHON || join(HOME, 'venv/bin/python'),
     ttsEdge: join(ENGINE, 'tts_edge.py'),
+    clonePython: process.env.DEMO_VIDEO_CLONE_PYTHON || join(HOME, 'clone-venv/bin/python'),
+    ttsClone: join(ENGINE, 'tts_clone.py'),
+    voices: join(HOME, 'voices'),
     sessions: join(HOME, 'sessions'),
     music: join(HOME, 'music'),
 };

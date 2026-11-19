@@ -51,6 +51,7 @@ mkdirSync(OUT, { recursive: true });
 const CACHE = resolve(PROJECT, config.outDir || 'out', '_voice');
 
 const voice = voiceSettings({
+    lang: V.lang,
     ...(V.voice || {}),
     pronunciation: [...(V.pronunciation || []), ...(config.pronunciation?.[V.lang] || []), ...(V.builtinPronunciation === false ? [] : builtinPronunciation(V.lang))],
 });
