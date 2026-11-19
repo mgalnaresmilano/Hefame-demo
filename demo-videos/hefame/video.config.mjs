@@ -53,7 +53,7 @@ export default {
     videos: {
         'caros-es': {
             title: 'Hefame - Igualar la oferta sin perder margen (ES)', scenes: './scenes/caros.mjs', lang: 'es',
-            locale: 'es-ES', voice: { name: 'es-ES-AlvaroNeural', rate: '+0%' }, output: 'hefame-caros-es',
+            locale: 'es-ES', voice: { engine: 'clone', name: 'manuel' }, output: 'hefame-caros-es',
         },
     },
 };

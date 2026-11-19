@@ -14,6 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { spellNumbersEs } from './pronunciation/numbers-es.mjs';
 import { ENGINE, TOOLS, safeName } from './tools.mjs';
 
 const W = 1920;
@@ -51,7 +52,9 @@ export function voiceSettings({ engine = 'edge', name, rate, lang = 'en', pronun
         v.tuning = { seed: 7, ...tuning };
         salt = `${lang}|${createHash('sha1').update(readFileSync(v.reference)).digest('hex')}|${JSON.stringify(v.tuning)}`;
     }
-    v.spoken = (t) => pronunciation.reduce((s, [re, r]) => s.replace(re, r), String(t).replace(/[«»“”]/g, ''));
+    const read = (t) => pronunciation.reduce((s, [re, r]) => s.replace(re, r), String(t).replace(/[«»“”]/g, ''));
+    // A cloned voice garbles digits but reads words faithfully; edge and say read figures well on their own.
+    v.spoken = engine === 'clone' && lang.startsWith('es') ? (t) => spellNumbersEs(read(t)) : read;
     v.id = (t) => createHash('sha1').update(`${v.engine}|${v.name}|${v.rate}|${salt}|${v.spoken(t)}`).digest('hex').slice(0, 16);
     return v;
 }

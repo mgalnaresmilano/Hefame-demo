@@ -12,7 +12,10 @@ import { fileURLToPath } from 'node:url';
 
 export const HOME = process.env.DEMO_VIDEO_HOME || join(homedir(), '.demo-video');
 export const ENGINE = fileURLToPath(new URL('.', import.meta.url));
-process.env.PLAYWRIGHT_BROWSERS_PATH ||= join(HOME, 'browsers');
+// A sandboxed shell can export a browsers path of its own that holds nothing.
+if (!process.env.PLAYWRIGHT_BROWSERS_PATH || !existsSync(process.env.PLAYWRIGHT_BROWSERS_PATH)) {
+    process.env.PLAYWRIGHT_BROWSERS_PATH = join(HOME, 'browsers');
+}
 
 export const TOOLS = {
     home: HOME,

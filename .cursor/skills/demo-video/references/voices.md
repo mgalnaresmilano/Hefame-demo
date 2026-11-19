@@ -63,8 +63,14 @@ voice. Local machines only: about 3 GB of model and torch, and the recording is 
    slower and calmer), `temperature` (0.8), `seed` (7). Changing the recording or the tuning re-voices
    everything; otherwise the cache holds.
 
-About 20 s per phrase on an M-series Mac, plus 25 s to load the model, so `--estimate` a long video once and
-let the cache serve the takes. Every clip carries Resemble's inaudible Perth watermark.
+About 20–40 s per phrase on an M-series Mac, plus 25 s to load the model, so `--estimate` a long video once
+and let the cache serve the takes. Every clip carries Resemble's inaudible Perth watermark.
+
+The clone garbles digits («4,58» comes out as «4,98»), so in Spanish the engine writes every figure out in
+words before voicing it (`pronunciation/numbers-es.mjs`: thousands, decimals, signs, and the gender of the
+noun that follows, «doscientas unidades»). Write figures in the script as they appear on screen. The output
+is deterministic for a given text and seed: a phrase that comes out wrong (a word repeated, a tail cut) is
+fixed by rewording it, which voices it anew. Check a long take by ear, or transcribe it locally.
 
 **DO NOT** commit, upload or copy the recording (`~/.demo-video/voices/`) to a repository or a Cloud
 agent, and clone only the voice of the person asking, with their consent.

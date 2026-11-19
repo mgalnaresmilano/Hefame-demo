@@ -537,7 +537,7 @@ export default ({ cards }) => {
             })),
             phrases: [
                 { say: 'Del territorio al contrato: agentes que entienden el negocio de Hefame y protegen su margen en cada paso.' },
-                { say: 'Gracias.' },
+                { say: 'Muchas gracias.' },
             ],
         },
     ];
