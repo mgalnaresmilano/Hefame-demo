@@ -14,7 +14,7 @@
  * DEMO_VIDEO_DELIVER_TO overrides `deliverTo` (Cloud runs deliver inside the workspace).
  * --video can be left out when the config has a single video.
  */
-import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -98,13 +98,17 @@ const deliverables = () => {
 };
 
 /**
- * A copy small enough to share where files are capped (GitHub: 100 MB per file): two-pass H.264 at the bitrate
- * that fits `maxMB`, never above the master's quality, audio kept at 160 kb/s.
+ * A copy small enough to share where files are capped (GitHub: 100 MB per file): a plain copy when the master
+ * already fits, otherwise two-pass H.264 at the bitrate that fits `maxMB`, never above the master's own bitrate,
+ * audio kept at 160 kb/s. Returns the video kb/s, or 0 for a plain copy.
  */
 const shareCopy = (src, dest, maxMB) => {
+    const bytes = statSync(src).size;
+    if (bytes <= maxMB * 1024 * 1024) { copyFileSync(src, dest); return 0; }
     checkTools();
     const secs = durationOf(src);
-    const kbps = Math.max(400, Math.min(8000, Math.floor(((maxMB * 8 * 1024) / secs) * 0.94 - 160)));
+    const masterKbps = Math.floor((bytes * 8) / 1024 / secs) - 160;
+    const kbps = Math.max(400, Math.min(8000, masterKbps, Math.floor(((maxMB * 8 * 1024) / secs) * 0.94 - 160)));
     const log = join(OUT, 'share-2pass');
     ff(['-i', src, '-c:v', 'libx264', '-preset', 'slow', '-b:v', `${kbps}k`, '-pass', '1', '-passlogfile', log, '-an', '-f', 'mp4', process.platform === 'win32' ? 'NUL' : '/dev/null']);
     ff(['-i', src, '-c:v', 'libx264', '-preset', 'slow', '-b:v', `${kbps}k`, '-pass', '2', '-passlogfile', log, '-pix_fmt', 'yuv420p',
@@ -129,7 +133,7 @@ if (arg('deliver')) {
         const maxMB = Number(value('share')) || config.shareMaxMB || 95;
         const dest = join(to, `${V.title || OUTPUT} (${L.share}) ${when}.mp4`);
         const kbps = shareCopy(files[0], dest, maxMB);
-        console.log(`→ ${dest} (≤ ${maxMB} MB, ${kbps} kb/s)`);
+        console.log(`→ ${dest} (≤ ${maxMB} MB, ${kbps ? `${kbps} kb/s` : 'already fits, copied as is'})`);
     }
     process.exit(0);
 }

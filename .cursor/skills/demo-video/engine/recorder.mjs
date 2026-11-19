@@ -86,12 +86,20 @@ export function prepareVoices(texts, cache, v) {
     if (v.engine === 'clone') {
         if (!existsSync(TOOLS.clonePython)) throw new Error(`Voice clone not installed. Run: sh "${join(ENGINE, 'setup-clone.sh')}"`);
         const jobs = missing.map((t) => ({ text: v.spoken(t), raw: join(cache, `${v.id(t)}.raw.wav`), wav: join(cache, `${v.id(t)}.wav`) }));
-        const json = join(cache, 'jobs.json');
-        writeFileSync(json, JSON.stringify(jobs.map((j) => ({ text: j.text, out: j.raw }))));
-        execFileSync(TOOLS.clonePython, [TOOLS.ttsClone, v.reference, v.lang, json, JSON.stringify(v.tuning)], { stdio: ['ignore', 'ignore', 'inherit'] });
-        for (const j of jobs) {
-            ff(['-i', j.raw, '-af', trimSilence, '-ac', '1', '-ar', String(RATE), '-c:a', 'pcm_s16le', j.wav]);
-            rmSync(j.raw);
+        // A fresh process every few phrases (25 s to load the model): on Apple GPUs the model holds several GB
+        // per phrase that emptying the cache does not return, so a long batch ends up crawling through swap.
+        // Each batch also lands in the cache as it finishes, so an interrupted run loses at most one batch.
+        const BATCH = 3;
+        for (let i = 0; i < jobs.length; i += BATCH) {
+            const batch = jobs.slice(i, i + BATCH);
+            const json = join(cache, 'jobs.json');
+            writeFileSync(json, JSON.stringify(batch.map((j) => ({ text: j.text, out: j.raw }))));
+            execFileSync(TOOLS.clonePython, [TOOLS.ttsClone, v.reference, v.lang, json, JSON.stringify(v.tuning)], { stdio: ['ignore', 'ignore', 'inherit'] });
+            for (const j of batch) {
+                ff(['-i', j.raw, '-af', trimSilence, '-ac', '1', '-ar', String(RATE), '-c:a', 'pcm_s16le', j.wav]);
+                rmSync(j.raw);
+            }
+            console.log(`  voice: ${Math.min(i + BATCH, jobs.length)}/${jobs.length}`);
         }
         return;
     }

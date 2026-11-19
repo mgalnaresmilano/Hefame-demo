@@ -6,13 +6,15 @@
  * approves it off camera (approval admin, by API) and «contrato» creates the contract.
  * Every figure said here is on screen in the org; the screen wins over the script.
  */
+import { narration } from './caros-en.mjs';
+
 const APP = '/lightning/app/c__HEFAME';
 const HOME = '/lightning/page/home';
 const AGENTS = '/lightning/setup/EinsteinCopilot/home';
 const ACCOUNT = '/lightning/r/Account/001ak000044sEhuAAE/view';
 const API = '/services/data/v66.0';
 
-export default ({ cards }) => {
+export default ({ cards, lang = 'es', t = (v) => (typeof v === 'string' ? v : v.es) }) => {
     let origin;
     let contractId;
     let contractPdf;
@@ -26,6 +28,9 @@ export default ({ cards }) => {
     };
     const settle = (page) => page.waitForTimeout(2500);
     const shown = (loc) => loc.filter({ visible: true }).first();
+    // The analysis console closes when the agent answers, which on a fast run is before the narration gets to it.
+    const pointLive = async (r, live, after, ms) =>
+        r.point((await shown(live).isVisible()) ? shown(live) : shown(after), ms);
     const until = async (page, check, ms = 120000) => {
         const end = Date.now() + ms;
         while (Date.now() < end) {
@@ -80,15 +85,15 @@ export default ({ cards }) => {
         if (top !== undefined) all(document, '.ag-body-viewport').filter(seen).forEach((v) => v.scrollTo({ top: top < 0 ? v.scrollHeight : top, behavior: 'smooth' }));
     }, { left, top });
 
-    return [
+    const scenes = [
         {
             id: 'cover', system: 'card',
             before: (r, ctx) => ctx.show(cards.cover({
                 eyebrow: 'Hefame · Agentforce + Revenue Cloud',
-                title: 'Igualar la oferta de la competencia,',
-                highlight: 'sin perder margen',
-                subtitle: 'Del territorio al contrato, con agentes creados en Agent Script',
-                chips: ['Agent Script', 'Revenue Cloud', 'Contratos'],
+                title: t({ es: 'Igualar la oferta de la competencia,', en: "Match the competitor's offer," }),
+                highlight: t({ es: 'sin perder margen', en: 'without losing margin' }),
+                subtitle: t({ es: 'Del territorio al contrato, con agentes creados en Agent Script', en: 'From territory to contract, with agents built in Agent Script' }),
+                chips: ['Agent Script', 'Revenue Cloud', t({ es: 'Contratos', en: 'Contracts' })],
             })),
             phrases: [
                 { say: 'Cofares ataca a una farmacia de Hefame con tres euros de descuento por unidad en especialidad cara.' },
@@ -169,9 +174,9 @@ export default ({ cards }) => {
                 { say: 'Y le pide al agente que analice su territorio, con ese filtro.',
                   do: (r) => r.click(shown(r.page.getByRole('button', { name: /Analizar mi territorio/ }))) },
                 { say: 'Trabaja a la vista: lee las ventas, los compromisos y las ofertas de la competencia, y aplica la política comercial, paso a paso.',
-                  do: (r) => r.point(shown(r.page.getByRole('list', { name: 'Pasos del análisis' })), 3000) },
+                  do: (r) => pointLive(r, r.page.getByRole('list', { name: 'Pasos del análisis' }), r.page.getByText(/He analizado 57 farmacias/), 3000) },
                 { say: 'Y deja su razonamiento, línea a línea.',
-                  do: (r) => r.point(shown(r.page.getByRole('log')), 2000) },
+                  do: (r) => pointLive(r, r.page.getByRole('log'), r.page.getByText(/Por qué:/), 2000) },
                 { say: 'Resultado: 57 farmacias A más analizadas, y seis acciones que concentran 14.275 euros de margen en juego.',
                   do: async (r) => {
                       await r.offCamera(() => shown(r.page.getByText(/He analizado 57 farmacias/)).waitFor({ timeout: 120000 }));
@@ -186,12 +191,12 @@ export default ({ cards }) => {
         {
             id: 'hefame', system: 'card',
             before: (r, ctx) => ctx.show(cards.benefits({
-                eyebrow: 'Quién es Hefame',
-                title: 'La cooperativa de las farmacias',
+                eyebrow: t({ es: 'Quién es Hefame', en: 'Who Hefame is' }),
+                title: t({ es: 'La cooperativa de las farmacias', en: "The pharmacists' cooperative" }),
                 items: [
-                    { title: 'Cooperativa desde 1950', text: 'Nacida en Murcia, propiedad de sus farmacéuticos socios.' },
-                    { title: 'Tercera distribuidora de España', text: '1.929 M€ de facturación en 2025 y 16 almacenes.' },
-                    { title: 'Interapothek, su marca propia', text: 'En el 80 % de las farmacias de la cooperativa.' },
+                    { title: t({ es: 'Cooperativa desde 1950', en: 'A cooperative since 1950' }), text: t({ es: 'Nacida en Murcia, propiedad de sus farmacéuticos socios.', en: 'Founded in Murcia, owned by its member pharmacists.' }) },
+                    { title: t({ es: 'Tercera distribuidora de España', en: "Spain's third largest distributor" }), text: t({ es: '1.929 M€ de facturación en 2025 y 16 almacenes.', en: '€1,929M revenue in 2025 and 16 warehouses.' }) },
+                    { title: t({ es: 'Interapothek, su marca propia', en: 'Interapothek, its own brand' }), text: t({ es: 'En el 80 % de las farmacias de la cooperativa.', en: "In 80% of the cooperative's pharmacies." }) },
                 ],
             })),
             phrases: [
@@ -204,10 +209,10 @@ export default ({ cards }) => {
             id: 'escenario', system: 'card',
             before: (r, ctx) => ctx.show(cards.chapter({
                 n: '01',
-                title: 'No perder la oportunidad',
-                text: 'Igualar los 3 €/ud de Cofares con un presupuesto competitivo que proteja el margen.',
+                title: t({ es: 'No perder la oportunidad', en: "Don't lose the opportunity" }),
+                text: t({ es: 'Igualar los 3 €/ud de Cofares con un presupuesto competitivo que proteja el margen.', en: "Match Cofares' €3/unit with a competitive quote that protects margin." }),
                 who: { name: 'Farmacia Santa Mónica', detail: 'A+ · A06 Alicante', initial: 'S' },
-                points: ['Ceder solo donde hay que competir', 'Recuperar con Interapothek, donde Hefame no compite con nadie'],
+                points: [t({ es: 'Ceder solo donde hay que competir', en: 'Give way only where we must compete' }), t({ es: 'Recuperar con Interapothek, donde Hefame no compite con nadie', en: 'Win it back with Interapothek, where Hefame competes with no one' })],
             })),
             phrases: [
                 { say: 'El escenario: no perder la Farmacia Santa Mónica frente a Cofares.' },
@@ -532,7 +537,7 @@ export default ({ cards }) => {
         {
             id: 'closing', system: 'card',
             before: (r, ctx) => ctx.show(cards.closing({
-                title: 'Igualar la oferta, sin perder margen',
+                title: t({ es: 'Igualar la oferta, sin perder margen', en: 'Match the offer, without losing margin' }),
                 subtitle: 'Hefame · Agentforce + Revenue Cloud',
             })),
             phrases: [
@@ -541,4 +546,12 @@ export default ({ cards }) => {
             ],
         },
     ];
+    if (!String(lang).startsWith('en')) return scenes;
+    return scenes.map((s) => ({
+        ...s,
+        phrases: s.phrases.map((f) => {
+            if (!(f.say in narration)) throw new Error(`No English narration for: ${f.say}`);
+            return { ...f, say: narration[f.say] };
+        }),
+    }));
 };

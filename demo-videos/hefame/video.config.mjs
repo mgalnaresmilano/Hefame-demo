@@ -46,6 +46,15 @@ export default {
             [/\bPVA\b/g, 'pe uve a'],
             [/\bPVL\b/g, 'pe uve ele'],
         ],
+        // Spanish names read by an English voice
+        en: [
+            [/Hefame/g, 'Eh-fah-meh'],
+            [/Cofares/g, 'Coh-fah-res'],
+            [/Interapothek/g, 'Inter-apotek'],
+            [/Farmacia Santa Mónica/g, 'Farmasia Santa Monica'],
+            [/Murcia/g, 'Moorthia'],
+            [/\bSAP\b/g, 'S A P'],
+        ],
     },
     music: [],
     deliverTo: '~/Desktop/Hefame videos',
@@ -54,6 +63,16 @@ export default {
         'caros-es': {
             title: 'Hefame - Igualar la oferta sin perder margen (ES)', scenes: './scenes/caros.mjs', lang: 'es',
             locale: 'es-ES', voice: { engine: 'clone', name: 'manuel' }, output: 'hefame-caros-es',
+        },
+        // The same org and screens (in Spanish), narrated in English with the same cloned voice
+        'caros-en': {
+            title: 'Hefame - Match the offer without losing margin (EN)', scenes: './scenes/caros.mjs', lang: 'en',
+            locale: 'es-ES', voice: { engine: 'clone', name: 'manuel' }, output: 'hefame-caros-en',
+        },
+        // The English version with a stock neural voice
+        'caros-en-std': {
+            title: 'Hefame - Match the offer without losing margin (EN)', scenes: './scenes/caros.mjs', lang: 'en',
+            locale: 'es-ES', voice: { name: 'en-US-AndrewNeural', rate: '+0%' }, output: 'hefame-caros-en',
         },
     },
 };
