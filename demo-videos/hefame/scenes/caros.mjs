@@ -372,8 +372,9 @@ export default ({ cards }) => {
                   do: async (r) => {
                       await gridScroll(r.page, { left: 330 });
                       await r.page.waitForTimeout(2000);
-                      await r.point(await gridCell(r.page, 'Ustekinumab', 'Discount'), 1400);
-                      await r.point(await gridCell(r.page, 'Interapothek Gel', 'Quantity'), 1400);
+                      await r.point(await gridCell(r.page, 'Ustekinumab', 'Discount'), 1600);
+                      await r.wait(1.6);
+                      await r.point(await gridCell(r.page, 'Interapothek Gel', 'Quantity'), 1600);
                   } },
                 { say: 'Abajo, el impacto neto en margen: más 4,58 euros al año. Neutralizado.',
                   do: (r) => r.point(shown(r.page.getByText('Impacto neto en margen (€/año)', { exact: false })).last(), 2500) },
@@ -382,18 +383,38 @@ export default ({ cards }) => {
         },
         {
             id: 'agente-presupuesto', system: 'agent',
+            // Lets the scene be recorded again on its own, from the quote the earlier scenes left in the org.
+            before: async (r, ctx) => {
+                const stray = r.page.locator('button[title^="Close Unable"]').filter({ visible: true });
+                while (await stray.count()) await stray.first().click({ timeout: 5000 }).then(() => r.page.waitForTimeout(800));
+                if (/\/Quote\//.test(r.page.url())) return;
+                await open(ctx, HOME, () => r.page.waitForTimeout(2000));
+                const [quote] = (await (await ctx.api()).call(`${API}/query?q=${encodeURIComponent('SELECT Id FROM Quote ORDER BY CreatedDate DESC LIMIT 1')}`)).records;
+                await open(ctx, `/lightning/r/Quote/${quote.Id}/view`, async () => {
+                    await quoteAgent(r.page).waitFor({ timeout: 90000 });
+                    await shown(r.page.getByRole('heading', { name: /Quote Line Items/ })).waitFor({ timeout: 90000 });
+                    await r.page.waitForTimeout(6000);
+                });
+            },
             phrases: [
                 { say: 'Al lado de la consola, el agente del presupuesto vigila el margen mientras editamos.',
-                  do: (r) => r.point(shown(r.page.getByText('Agente del presupuesto', { exact: true })), 2000) },
+                  do: async (r) => {
+                      await r.point(shown(r.page.getByText('Agente del presupuesto', { exact: true })), 2000);
+                      // Pricing locks the grid while it recalculates: its toolbar is disabled until it is done.
+                      await r.offCamera(() => until(r.page, async () => !(await shown(r.page.getByRole('button', { name: 'Reprice All' })).isDisabled()), 180000));
+                  } },
                 { say: 'Subimos el descuento del Sacubitrilo a cinco euros.',
                   do: async (r) => {
                       await gridScroll(r.page, { left: 330, top: -1 });
                       await r.page.waitForTimeout(1200);
                       const cell = await gridCell(r.page, 'Sacubitrilo', 'Discount');
                       await r.point(cell, 700);
-                      await cell.dblclick();
                       const input = cell.locator('input').first();
-                      await input.waitFor({ timeout: 10000 });
+                      for (let i = 0; i < 4 && !(await input.isVisible()); i++) {
+                          await cell.dblclick();
+                          await input.waitFor({ timeout: 5000 }).catch(() => {});
+                      }
+                      await input.waitFor({ timeout: 5000 });
                       await input.selectText();
                       await input.pressSequentially('5', { delay: 150 });
                       await input.press('Enter');
@@ -483,32 +504,27 @@ export default ({ cards }) => {
                       await r.point(shown(r.page.getByText('Source Quote', { exact: true })), 1500);
                       await r.point(shown(r.page.getByText('Contract Term (months)', { exact: true })), 1500);
                   } },
-                { say: 'Abrimos el documento del contrato.',
+                { say: 'Abrimos el documento del contrato: el acuerdo comercial de suministro, generado con la plantilla de Hefame.',
                   do: async (r) => {
-                      await r.click(shown(r.page.getByRole('button', { name: 'View Contract Document' })));
-                      await r.offCamera(async () => {
-                          await shown(r.page.getByRole('button', { name: 'View Clauses' })).waitFor({ timeout: 90000 });
-                          await r.page.waitForTimeout(2500);
-                      });
-                  } },
-                { say: 'Generado con la plantilla del contrato comercial de Hefame, y con sus cláusulas asociadas.',
-                  do: async (r) => {
-                      await r.point(shown(r.page.getByRole('combobox', { name: 'Template' })).or(shown(r.page.getByText('Hefame_Contrato_Comercial'))).first(), 1600);
-                      await r.click(shown(r.page.getByRole('button', { name: 'View Clauses' })));
-                      await r.offCamera(async () => {
-                          await shown(r.page.getByRole('heading', { name: 'Associated Clauses' })).waitFor({ timeout: 90000 });
-                          await r.page.waitForTimeout(2500);
-                      });
-                  } },
-                { say: 'Diecisiete cláusulas inteligentes, de la biblioteca de cláusulas de Hefame: las partes, el objeto del acuerdo, los dispositivos de seguridad.',
-                  do: (r) => r.tour(420, 2) },
-                { say: 'Y el documento del acuerdo comercial de suministro, con la marca de Hefame y las cifras del presupuesto.',
-                  do: async (r, ctx) => {
+                      await r.point(shown(r.page.getByRole('button', { name: 'View Contract Document' })), 1400);
                       await r.offCamera(async () => {
                           await r.page.goto(`${origin}/lightning/r/ContentDocument/${contractPdf}/view`, { timeout: 120000 });
                           await r.page.waitForTimeout(12000);
                       });
-                      await r.tour(700, 3);
+                  } },
+                { say: 'Con la marca de Hefame, las cifras del presupuesto y sus líneas de producto.',
+                  do: (r) => r.tour(700, 3) },
+                { say: 'Y diecisiete cláusulas inteligentes, de la biblioteca de cláusulas de Hefame: las partes, el objeto del acuerdo, los dispositivos de seguridad.',
+                  do: async (r) => {
+                      // The CLM document viewer renders blank in a headless browser: it only leads to the clauses.
+                      await r.offCamera(async () => {
+                          await r.page.goto(`${origin}/lightning/r/Contract/${contractId}/view`, { timeout: 120000 });
+                          await shown(r.page.getByRole('button', { name: 'View Contract Document' })).click({ timeout: 90000 });
+                          await shown(r.page.getByRole('button', { name: 'View Clauses' })).click({ timeout: 90000 });
+                          await shown(r.page.getByRole('heading', { name: 'Associated Clauses' })).waitFor({ timeout: 90000 });
+                          await r.page.waitForTimeout(2500);
+                      });
+                      await r.tour(420, 2);
                   } },
                 { say: 'Listo para enviarlo a la farmacia a firma con DocuSign.' },
             ],

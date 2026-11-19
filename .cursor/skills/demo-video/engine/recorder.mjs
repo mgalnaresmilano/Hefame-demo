@@ -158,6 +158,9 @@ export const pageScript = ({ blur = ['[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+'], accent
       document.documentElement.appendChild(a); requestAnimationFrame(() => (a.style.opacity = '1'));
       setTimeout(() => { a.style.opacity = '0'; setTimeout(() => a.remove(), 400); }, ms);
     },
+    clearRings() {
+      document.querySelectorAll('.__demo-ring').forEach((a) => { a.style.opacity = '0'; setTimeout(() => a.remove(), 400); });
+    },
     hideCursor(v) { const c = document.getElementById('__demo-cursor'); if (c) c.style.opacity = v ? '0' : '1'; },
   };
   addEventListener('mousemove', (e) => { window.__demoPos = { x: e.clientX, y: e.clientY }; mount(); const c = document.getElementById('__demo-cursor'); c.style.transform = 'translate(' + (e.clientX - 3) + 'px,' + (e.clientY - 2) + 'px)'; }, true);
@@ -236,8 +239,17 @@ export class Recorder {
 
     /** The element's box once smooth scrolling has settled (so the ring lands in place). */
     async box(loc) {
+        const scroll = () => this.page.evaluate(() => [scrollX, scrollY]).catch(() => [0, 0]);
+        const [sx, sy] = await scroll();
+        const before = await loc.first().boundingBox({ timeout: 2000 }).catch(() => null);
         await loc.first().scrollIntoViewIfNeeded().catch(() => {});
         let b = await loc.first().boundingBox();
+        // A ring is pinned to document coordinates, so it follows the window's scroll; but once an inner container
+        // (a grid, a panel) scrolls, it would sit around the wrong content.
+        const [ex, ey] = await scroll();
+        if (before && b && (Math.abs(b.y - before.y + ey - sy) >= 1 || Math.abs(b.x - before.x + ex - sx) >= 1)) {
+            await this.page.evaluate(() => window.__demo?.clearRings()).catch(() => {});
+        }
         for (let i = 0; i < 20; i++) {
             await this.page.waitForTimeout(120);
             const c = await loc.first().boundingBox();
