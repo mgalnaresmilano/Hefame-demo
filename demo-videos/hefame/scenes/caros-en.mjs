@@ -68,7 +68,7 @@ export const narration = {
     'Le pedimos maximizar ingresos.':
         'We ask it to maximize revenue.',
     'Trabaja paso a paso: la ficha y el maestro SAP, las ventas, el catálogo y los precios, los acuerdos, los emails. Y aplica la política y la estrategia comercial.':
-        'It works step by step: the account and SAP master data, sales, catalog and prices, agreements, emails. And it applies the commercial policy and strategy.',
+        'It works step by step: account and SAP master data, sales, catalog and prices, agreements and emails. Then it applies the commercial policy and strategy.',
     'Y propone opciones justificadas, cada una con su botón para crear la oportunidad.':
         'And it proposes justified options, each with its own button to create the opportunity.',
     'Combina la lógica de Revenue Cloud, productos, precios y política comercial, con el contexto de la cuenta.':
@@ -100,7 +100,7 @@ export const narration = {
     'Creamos el presupuesto con esta opción.':
         'We create the quote with this option.',
     'Presupuesto creado. Lo que cede Hefame, 825 euros; lo que recupera, 829,58. Balance: más 4,58 euros.':
-        'Quote created. Hefame gives away eight hundred twenty-five euros and wins back eight hundred twenty-nine fifty-eight. Balance: plus four euros fifty-eight.',
+        'The quote is created. Hefame gives away eight hundred twenty-five euros and wins back eight hundred twenty-nine fifty-eight. Balance: plus four euros fifty-eight.',
     'El presupuesto ya aparece en Related de la oportunidad. Lo abrimos.':
         "The quote now shows up under the opportunity's Related tab. Let's open it.",
     'Al abrirlo, se refrescan los precios con el motor de pricing de Revenue Cloud.':
@@ -126,7 +126,7 @@ export const narration = {
     'El Manager lo aprueba.':
         'The manager approves it.',
     'Pero el impacto neto en margen ha caído a menos 223,42 euros al año.':
-        'But the net margin impact has dropped to minus two hundred twenty-three euros forty-two a year.',
+        'But the net margin impact has now fallen: minus two hundred and twenty-three euros forty-two per year.',
     'La política comercial es clara: hay que subir unidades de productos de laboratorio con margen positivo, donde Hefame no compite con nadie. Se lo pedimos.':
         'The commercial policy is clear: add units of laboratory products with a positive margin, where Hefame competes with no one. So we ask for that.',
     'Propone tres opciones. La óptima: Interapothek Vitamina C, más 150 unidades. La farmacia compra 690 euros más y el neto queda en más 0,08 euros.':

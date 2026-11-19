@@ -405,8 +405,9 @@ export default ({ cards, lang = 'es', t = (v) => (typeof v === 'string' ? v : v.
                 { say: 'Al lado de la consola, el agente del presupuesto vigila el margen mientras editamos.',
                   do: async (r) => {
                       await r.point(shown(r.page.getByText('Agente del presupuesto', { exact: true })), 2000);
-                      // Pricing locks the grid while it recalculates: its toolbar is disabled until it is done.
-                      await r.offCamera(() => until(r.page, async () => !(await shown(r.page.getByRole('button', { name: 'Reprice All' })).isDisabled()), 180000));
+                      // Pricing locks the grid while it recalculates: its toolbar is disabled until it is done. Some runs
+                      // leave Reprice All disabled with the grid already editable, so the edit below retries instead.
+                      await r.offCamera(() => until(r.page, async () => !(await shown(r.page.getByRole('button', { name: 'Reprice All' })).isDisabled()), 60000).catch(() => {}));
                   } },
                 { say: 'Subimos el descuento del Sacubitrilo a cinco euros.',
                   do: async (r) => {
@@ -415,7 +416,7 @@ export default ({ cards, lang = 'es', t = (v) => (typeof v === 'string' ? v : v.
                       const cell = await gridCell(r.page, 'Sacubitrilo', 'Discount');
                       await r.point(cell, 700);
                       const input = cell.locator('input').first();
-                      for (let i = 0; i < 4 && !(await input.isVisible()); i++) {
+                      for (let i = 0; i < 12 && !(await input.isVisible()); i++) {
                           await cell.dblclick();
                           await input.waitFor({ timeout: 5000 }).catch(() => {});
                       }
